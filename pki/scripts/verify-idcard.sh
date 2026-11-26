@@ -44,6 +44,19 @@ for g in "${CHAINS[@]}"; do
   verify_chain "$root" "$inter" "$L/PNOEE-$code-sign.crt"
 done
 
+echo
+echo "===== DELEGATED OCSP RESPONDER CERTIFICATES ====="
+for g in "${CHAINS[@]}"; do
+  set -- $g; root="$1"; inter="$2"
+  # Root-issued responder: verified against the root alone; issuer-issued: root + issuer.
+  printf '%-78s ' "verify: $root-ocsp.crt"
+  openssl verify -purpose ocsphelper -CAfile "ca/$root/$root.crt" "ca/$root/ocsp/$root-ocsp.crt" 2>&1
+  printf '%-78s ' "verify: $inter-ocsp.crt"
+  openssl verify -purpose ocsphelper -CAfile "ca/$root/$root.crt" -untrusted "ca/$inter/$inter.crt" \
+    "ca/$inter/ocsp/$inter-ocsp.crt" 2>&1
+done
+decode "community-esteid2025 OCSP responder" "ca/community-esteid2025/ocsp/community-esteid2025-ocsp.crt"
+
 for g in "${CHAINS[@]}"; do
   set -- $g; inter="$2"; code="$(sample_code "$inter")"
   L="leaves/idcard/$inter/PNOEE-$code"

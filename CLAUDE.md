@@ -99,6 +99,8 @@ fcgiwrap → `management/api/dispatch.sh`: REST — toggle OCSP/CRL, issue/fetch
 set OCSP status good/revoked/unknown) are in. The API is **spec-first**
 (`management/api/openapi.yaml`, OpenAPI 3.0) and conformance-tested with Schemathesis via
 `docker/conformance.sh` (passes clean). Next per build order: **Mobile-ID** (`EID-Q 2021E`,
-EC P-256, no EKU — reuses chain B's `ROOT G1E`). Later: delegated OCSP responder certs, an
+EC P-256, no EKU — reuses chain B's `ROOT G1E`). OCSP responders sign with a per-CA
+**delegated responder certificate** (`gen-ocsp-signer.sh`; never pinned, renewed at container
+start; `OCSP_SIGNER=ca` for the CA key). Later: an
 LDAP cert directory, and a UI (`management/ui/`, served same-origin). Full roadmap:
 `docs/ROADMAP.md`.

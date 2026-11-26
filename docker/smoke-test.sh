@@ -55,6 +55,21 @@ for inter in "${ISSUERS[@]}"; do
       bad "OCSP $inter $t"; echo "$out" | sed 's/^/      /'
     fi
   done
+  # The response is signed by the CA's delegated responder certificate, not by the CA:
+  # the certificate sent along is "<CA> OCSP RESPONDER YYYYMM" with EKU OCSP Signing and
+  # ocsp-nocheck. (OCSP_SIGNER=ca in the container turns this off; then skip with
+  # SMOKE_OCSP_SIGNER=ca.)
+  if [ "${SMOKE_OCSP_SIGNER:-delegated}" != "ca" ]; then
+    resp="$(openssl ocsp -issuer "ca/$inter/$inter.crt" \
+              -cert "$L/PNOEE-$code-sign.crt" \
+              -url "$OCSP/$inter" -noverify -no_nonce -resp_text 2>&1)"
+    if echo "$resp" | grep -q "OCSP RESPONDER [0-9]\{6\}" \
+       && echo "$resp" | grep -q "OCSP Signing" && echo "$resp" | grep -q "OCSP No Check"; then
+      ok "OCSP $inter signed by a delegated responder certificate"
+    else
+      bad "OCSP $inter signed by a delegated responder certificate"
+    fi
+  fi
 done
 
 echo "=== Management API (:8082) ==="

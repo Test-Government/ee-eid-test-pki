@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Container entrypoint: serve the baked PKI + a test management API.
 #   :8080  HTTP — CA certs (/certs/<ca>.crt), CRLs (/crl/<ca>.crl), trust bundles (/trust/)
-#   :8081  OCSP — one responder per CA at /<ca> (proxied to an internal openssl ocsp)
+#   :8081  OCSP — one responder per CA at /<ca> (proxied to an internal openssl ocsp),
+#          signing with that CA's delegated responder certificate (OCSP_SIGNER=ca: with the CA key)
 #   :8082  Management API — toggle OCSP/CRL, issue/fetch/revoke leaves
 set -Eeuo pipefail
 
@@ -24,13 +25,20 @@ if [ "${REGENERATE:-0}" = "1" ] || [ ! -d "$CA_DIR" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# OCSP responders. One per CA, signed directly by that CA key (responder ==
-# issuer). Managed via pid/port files so a revocation can restart just one
+# OCSP responders. One per CA, signing with that CA's delegated responder
+# certificate (<ca>/ocsp/<ca>-ocsp.crt: EKU OCSPSigning + ocsp-nocheck, issued by
+# the CA — as the real eID responders do), which is sent along in every response.
+# OCSP_SIGNER=ca makes the CA key sign instead (responder == issuer).
+# Managed via pid/port files so a revocation can restart just one
 # (the openssl responder caches its index at startup and won't see new
 # revocations otherwise). start_responder kills any prior instance first.
 # ---------------------------------------------------------------------------
 start_responder() {  # start_responder <id> <port>
   local id="$1" port="$2" d="$CA_DIR/$1" oldpid newpid i
+  local rsigner="$d/$id.crt" rkey="$d/private/$id.key"
+  if [ "$OCSP_SIGNER" != "ca" ] && [ -f "$d/ocsp/$id-ocsp.crt" ] && [ -f "$d/ocsp/$id-ocsp.key" ]; then
+    rsigner="$d/ocsp/$id-ocsp.crt"; rkey="$d/ocsp/$id-ocsp.key"
+  fi
   # Stop any prior instance and WAIT for it to release the port before rebinding
   # (openssl ocsp sets no SO_REUSEADDR; an immediate rebind can lose the race).
   if [ -f "$OCSPD/$id.pid" ]; then
@@ -44,8 +52,8 @@ start_responder() {  # start_responder <id> <port>
     openssl ocsp -port "$port" -ignore_err \
       -index "$d/db/index.txt" \
       -CA "$d/$id.crt" \
-      -rsigner "$d/$id.crt" \
-      -rkey "$d/private/$id.key" \
+      -rsigner "$rsigner" \
+      -rkey "$rkey" \
       > >(sed "s/^/[ocsp:$id] /") 2>&1 &
     newpid=$!
     sleep 0.3
@@ -59,6 +67,20 @@ start_responder() {  # start_responder <id> <port>
   return 1
 }
 
+# Delegated responder certificates: issue any that are missing, were issued by another
+# CA key or are about to expire (a baked image ages; a mounted /pki/out may predate them).
+# Non-fatal: without one, that CA's responder falls back to signing with the CA key.
+OCSP_SIGNER="${OCSP_SIGNER:-delegated}"
+if [ "$OCSP_SIGNER" != "ca" ]; then
+  for d in "$CA_DIR"/*/; do
+    [ -d "$d" ] || continue
+    id="$(basename "$d")"
+    [ -f "$d/$id.crt" ] || continue
+    bash /pki/scripts/gen-ocsp-signer.sh "$id" >/dev/null \
+      || echo "[entrypoint] WARN: no delegated OCSP signer for '$id'; its responder signs with the CA key" >&2
+  done
+fi
+
 ocsp_locations=""
 port=9001
 for d in "$CA_DIR"/*/; do
@@ -69,7 +91,7 @@ for d in "$CA_DIR"/*/; do
   # text+PEM dump that Windows CryptoAPI can't parse, so emit a clean DER for
   # /certs to serve (matches what real eID AIA endpoints return).
   openssl x509 -in "$d/$id.crt" -outform DER -out "$d/$id.der" 2>/dev/null || true
-  echo "[entrypoint] OCSP responder for '$id' -> 127.0.0.1:$port"
+  echo "[entrypoint] OCSP responder for '$id' -> 127.0.0.1:$port (signer: $OCSP_SIGNER)"
   start_responder "$id" "$port" || true   # non-fatal: nginx returns 502 if a responder is down
   # nginx routes: 503 if a global or per-CA disable flag exists, else proxy.
   ocsp_locations+="

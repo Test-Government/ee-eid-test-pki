@@ -6,7 +6,7 @@ consuming project's truststore keeps working across restarts) and serves it:
 | Port | Protocol | Endpoints |
 |---|---|---|
 | 8080 | HTTP | `/certs/<ca>.crt` (caIssuers, **DER**), `/crl/<ca>.crl`, `/trust/` (`community-roots.pem`, `community-cas.pem`), `/` (index) |
-| 8081 | OCSP | `/<ca>` — one responder per CA (e.g. `/community-esteid2025`, `/community-esteid2018`) |
+| 8081 | OCSP | `/<ca>` — one responder per CA (e.g. `/community-esteid2025`, `/community-esteid2018`), see [OCSP responder certificates](#ocsp-responder-certificates) |
 | 8082 | HTTP | Management API: toggle OCSP/CRL, issue/fetch/revoke leaves — see [Management API](#management-api-port-8082) |
 
 `<ca>` is a CA id. All ids/filenames/paths carry a **`community-`** prefix so they never
@@ -251,6 +251,31 @@ docker cp <container>:/pki/out/leaves/idcard/community-esteid2025/PNOEE-38910239
 The leaf must exist first (`gen-leaf.sh`). Set `-e P12_LEGACY=1` for RC2/3DES encryption if
 importing into old stacks (Java 8, legacy Windows CryptoAPI) that can't read OpenSSL 3.x's
 AES defaults. Mount a `/pki/out` volume to keep the file after the container stops.
+
+## OCSP responder certificates
+
+Each CA's responder signs with a **delegated responder certificate** issued by that CA
+(`/pki/out/ca/<ca>/ocsp/<ca>-ocsp.crt`), as the real eID responders do (RFC 6960 §4.2.2.2),
+not with the CA key:
+
+- subject `CN=<CA CN> OCSP RESPONDER YYYYMM` under the community organisation;
+- `extendedKeyUsage` critical `OCSPSigning`, `keyUsage` critical `digitalSignature`,
+  `id-pkix-ocsp-nocheck`; EC P-256, valid 365 days;
+- sent along in every response, so a client that trusts the CA can verify the delegation.
+  Clients that insist on the `OCSPSigning` EKU on the certificate that signed the response
+  (DSS / DigiDoc4j do) need this: of the CA certificates only `ESTEID2018` carries that EKU.
+
+The certificate is **not pinned**: it chains to the pinned CA, so nothing has to trust it by
+itself. It is issued at image build and re-issued at container start when it is missing, was
+issued by another CA key (`FRESH_CA`, bring-your-own fixtures, an older mounted `/pki/out`) or
+has under 30 days left; do not put it into a truststore or trust list as an anchor of its own.
+
+| Env | Default | |
+|---|---|---|
+| `OCSP_SIGNER` | `delegated` | `ca` = sign with the CA key and certificate (responder == issuer) |
+| `OCSP_SIGNER_DAYS` | `365` | validity of a newly issued responder certificate |
+| `OCSP_SIGNER_RENEW_DAYS` | `30` | re-issue at start when fewer days are left |
+| `OCSP_SIGNER_KEY_ALG` / `OCSP_SIGNER_KEY_PARAM` | `ec` / `prime256v1` | responder key |
 
 ## Logging (CRL & OCSP requests)
 
