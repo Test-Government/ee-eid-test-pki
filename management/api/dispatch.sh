@@ -260,6 +260,9 @@ do_issue() {  # do_issue <ca>  (POST {code,surname,given,type,email?}, ?country=
   body_ok || { bad "invalid JSON body"; return; }
   printf '%s' "$BODY" | jq -e '((.code|type)=="string") and ((.surname|type)=="string") and ((.given|type)=="string") and ((.type|type)=="string") and ((.email==null) or ((.email|type)=="string"))' >/dev/null 2>&1 \
     || { bad "code, surname, given, type must be strings"; return; }
+  # Lengths in characters, as the spec states them (jq counts code points; bash here counts bytes).
+  printf '%s' "$BODY" | jq -e '((.surname|length)<=128) and ((.given|length)<=128) and ((.email // ""|length)<=254)' >/dev/null 2>&1 \
+    || { bad "surname and given take at most 128 characters, email at most 254"; return; }
   code="$(body_field code)"; surname="$(clean_text "$(body_field surname)")"   # code validated raw by valid_code (sane would hide a bad value)
   given="$(clean_text "$(body_field given)")"; type="$(body_field type)"; email="$(clean_text "$(body_field email)")"
   [ -n "$surname" ] && [ -n "$given" ] || { bad "body needs code, surname, given, type"; return; }

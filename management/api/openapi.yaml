@@ -388,10 +388,10 @@ components:
       required: [code, surname, given, type]
       properties:
         code: { type: string, pattern: "^[0-9]{11}$" }
-        surname: { type: string, minLength: 1 }
-        given: { type: string, minLength: 1 }
+        surname: { type: string, minLength: 1, maxLength: 128 }
+        given: { type: string, minLength: 1, maxLength: 128 }
         type: { type: string, enum: [auth, sign, both] }
-        email: { type: string, nullable: true }
+        email: { type: string, nullable: true, maxLength: 254 }
     IssueResult:
       type: object
       required: [issued]
