@@ -99,7 +99,7 @@ The `.gitignore` re-includes `pki/fixtures/` despite the global `*.key` rule.
 
 ## Status / what's next
 
-ID-card and **Smart-ID** families done and verified; **Mobile-ID** family written, its issuer
+ID-card, **Smart-ID** and **Mobile-ID** families done and verified; the Mobile-ID issuer is
 `community-eidq2021e` (`EID-Q 2021E`, under chain B's `ROOT G1E`) issuing EC P-256 leaves with
 no EKU and no SAN, a sample identity baked in by default. Docker image built, serves CRL+OCSP+trust
 bundles (smoke test green). Smart-ID adds chain B (SK `ROOT G1E → EID-Q 2024E` qualified +
