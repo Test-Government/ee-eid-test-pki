@@ -65,13 +65,27 @@ jobs:
           docker cp eidpki:/pki/out ./pki-out
           bash docker/smoke-test.sh ./pki-out
 
+      # The same image with delegated responder certificates switched on, on its own ports.
+      - name: Smoke test, delegated OCSP responder
+        run: |
+          docker run -d --name eidpki-delegated -e OCSP_SIGNER=delegated \
+            -p 18080:8080 -p 18081:8081 -p 18082:8082 \
+            ee-eid-test-pki:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:18080/trust/community-roots.pem >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker cp eidpki-delegated:/pki/out ./pki-out-delegated
+          SMOKE_OCSP_SIGNER=delegated bash docker/smoke-test.sh ./pki-out-delegated \
+            http://localhost:18080 http://localhost:18081 http://localhost:18082
+
       - name: API conformance (fast)
         if: steps.changes.outputs.api == 'true'
         run: bash docker/conformance.sh http://host.docker.internal:8082 fast
 
       - name: Container logs
         if: always()
-        run: docker logs eidpki || true
+        run: docker logs eidpki || true; docker logs eidpki-delegated || true
 
   publish:
     needs: test

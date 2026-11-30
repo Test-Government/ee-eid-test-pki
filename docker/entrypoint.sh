@@ -2,7 +2,8 @@
 # Container entrypoint: serve the baked PKI + a test management API.
 #   :8080  HTTP — CA certs (/certs/<ca>.crt), CRLs (/crl/<ca>.crl), trust bundles (/trust/)
 #   :8081  OCSP — one responder per CA at /<ca> (proxied to an internal openssl ocsp),
-#          signing with that CA's delegated responder certificate (OCSP_SIGNER=ca: with the CA key)
+#          signing with the CA key (OCSP_SIGNER=delegated: with that CA's delegated
+#          responder certificate)
 #   :8082  Management API — toggle OCSP/CRL, issue/fetch/revoke leaves
 set -Eeuo pipefail
 
@@ -25,10 +26,11 @@ if [ "${REGENERATE:-0}" = "1" ] || [ ! -d "$CA_DIR" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# OCSP responders. One per CA, signing with that CA's delegated responder
-# certificate (<ca>/ocsp/<ca>-ocsp.crt: EKU OCSPSigning + ocsp-nocheck, issued by
-# the CA — as the real eID responders do), which is sent along in every response.
-# OCSP_SIGNER=ca makes the CA key sign instead (responder == issuer).
+# OCSP responders. One per CA, signed directly by that CA key (responder ==
+# issuer). OCSP_SIGNER=delegated makes each sign with its CA's delegated responder
+# certificate instead (<ca>/ocsp/<ca>-ocsp.crt: EKU OCSPSigning + ocsp-nocheck,
+# issued by the CA — as the real eID responders do), which is then sent along in
+# every response.
 # Managed via pid/port files so a revocation can restart just one
 # (the openssl responder caches its index at startup and won't see new
 # revocations otherwise). start_responder kills any prior instance first.
@@ -36,7 +38,7 @@ fi
 start_responder() {  # start_responder <id> <port>
   local id="$1" port="$2" d="$CA_DIR/$1" oldpid newpid i
   local rsigner="$d/$id.crt" rkey="$d/private/$id.key"
-  if [ "$OCSP_SIGNER" != "ca" ] && [ -f "$d/ocsp/$id-ocsp.crt" ] && [ -f "$d/ocsp/$id-ocsp.key" ]; then
+  if [ "$OCSP_SIGNER" = "delegated" ] && [ -f "$d/ocsp/$id-ocsp.crt" ] && [ -f "$d/ocsp/$id-ocsp.key" ]; then
     rsigner="$d/ocsp/$id-ocsp.crt"; rkey="$d/ocsp/$id-ocsp.key"
   fi
   # Stop any prior instance and WAIT for it to release the port before rebinding
@@ -70,8 +72,12 @@ start_responder() {  # start_responder <id> <port>
 # Delegated responder certificates: issue any that are missing, were issued by another
 # CA key or are about to expire (a baked image ages; a mounted /pki/out may predate them).
 # Non-fatal: without one, that CA's responder falls back to signing with the CA key.
-OCSP_SIGNER="${OCSP_SIGNER:-delegated}"
-if [ "$OCSP_SIGNER" != "ca" ]; then
+OCSP_SIGNER="${OCSP_SIGNER:-ca}"
+case "$OCSP_SIGNER" in
+  ca|delegated) ;;
+  *) echo "[entrypoint] ERROR: OCSP_SIGNER must be 'ca' or 'delegated', not '$OCSP_SIGNER'" >&2; exit 1 ;;
+esac
+if [ "$OCSP_SIGNER" = "delegated" ]; then
   for d in "$CA_DIR"/*/; do
     [ -d "$d" ] || continue
     id="$(basename "$d")"
