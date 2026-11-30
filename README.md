@@ -15,7 +15,8 @@ revocation-endpoint outages.
 - **Smart-ID** family complete — SK `ROOT G1E` with `EID-Q 2024E` (qualified) and
   `EID-NQ 2021E` (non-qualified), RSA-6144 leaves. Sample leaves are opt-in (`SMARTID_SAMPLE=1`), so the default image
   ships chain B's CAs but no baked Smart-ID identities.
-- **Mobile-ID** family is planned — see the [roadmap](docs/ROADMAP.md).
+- **Mobile-ID** family complete — SK `ROOT G1E` with `EID-Q 2021E`, EC P-256 leaves, built to the profile of the
+  certificates SK DEMO issues. A sample identity is baked into the default image.
 
 Our CAs use a neutral `O=EE eID Community Test PKI` identity and a `COMMUNITY` / `community-`
 naming prefix so they never collide with the real production/test CAs.
@@ -42,18 +43,23 @@ flowchart LR
         E25 --> A25a & A25s
     end
 
-    subgraph B["Smart-ID family · SK · Chain B"]
+    subgraph B["Smart-ID and Mobile-ID families · SK · Chain B"]
         RG1["ROOT G1E<br/><i>root · EC P-521</i>"]
-        EQ["EID-Q 2024E<br/><i>intermediate · qualified · EC P-384</i>"]
-        ENQ["EID-NQ 2021E<br/><i>intermediate · non-qualified · EC P-384</i>"]
+        EQ["EID-Q 2024E<br/><i>intermediate · Smart-ID qualified · EC P-384</i>"]
+        ENQ["EID-NQ 2021E<br/><i>intermediate · Smart-ID non-qualified · EC P-384</i>"]
+        EM["EID-Q 2021E<br/><i>intermediate · Mobile-ID · EC P-384</i>"]
         SQa(["auth leaf · RSA-6144"])
         SQs(["sign leaf · RSA-6144"])
         SNQa(["auth leaf · RSA-6144"])
         SNQs(["sign leaf · RSA-6144"])
+        Ma(["auth leaf · EC P-256"])
+        Ms(["sign leaf · EC P-256"])
         RG1 --> EQ
         RG1 --> ENQ
+        RG1 --> EM
         EQ --> SQa & SQs
         ENQ --> SNQa & SNQs
+        EM --> Ma & Ms
     end
 ```
 
@@ -117,6 +123,8 @@ Requires OpenSSL 3.x and bash (on Windows, Git-Bash).
 ```bash
 pki/scripts/build-idcard.sh    # build both chains + a sample identity
 pki/scripts/verify-idcard.sh   # decode + chain-verify (read-only)
+pki/scripts/build-mobileid.sh  # build the Mobile-ID issuer + a sample identity
+pki/scripts/verify-mobileid.sh # chain-verify + profile checks + decode (read-only)
 ```
 
 ## Layout

@@ -25,6 +25,11 @@ Estonian systems. Covers three eID means: ID-card, Mobile-ID, Smart-ID. Licensed
   NCP+; ID-card auth is qualified → `qcStatements` = QcCompliance + QcPDS) and sign
   (`nonRepudiation`, QCP-n-qSCD, full qcStatements incl. QcSSCD + QcType=esign). See
   docs/real-world-pki.md §3.1/§3.1b. (Mobile-ID/Smart-ID auth carry no qcStatements — §3.2/§3.3.)
+- **Mobile-ID leaves follow SK DEMO's certificates field for field** (§3.2): subject order
+  `C, CN, surname, givenName, serialNumber` with CN `GIVENNAME,SURNAME`, a fixed extension
+  order, ecdsa-with-SHA256 from the P-384 issuer, a random 16-byte serial, 1830 days less one
+  second. The Mobile-ID mock compares exactly these with DEMO; change them only against a
+  real certificate.
 - **Naming:** our CAs use a `COMMUNITY ` CN prefix + neutral `O=EE eID Community Test PKI`
   so they never collide with the official SK/Zetes `TEST of …` CAs. Never reuse the real
   operators' `O`/`organizationIdentifier`. **CA ids/filenames/URL paths/bundles also carry a
@@ -45,6 +50,10 @@ Requires OpenSSL 3.x + bash; scripts **must** stay LF. On Windows, run via Git-B
 SMARTID_SAMPLE=1 bash pki/scripts/build-smartid.sh                # add SMARTID_KEY_BITS=2048 for a fast dev run
 bash pki/scripts/verify-smartid.sh                               # decode + chain-verify (read-only)
 
+# Mobile-ID family (chain B, issuer EID-Q 2021E). Sample identity always issued (EC P-256 is fast):
+bash pki/scripts/build-mobileid.sh
+bash pki/scripts/verify-mobileid.sh                              # chain-verify + profile checks (PASS/FAIL) + decode
+
 # issue a custom identity (auth + sign) — CA ids carry a "community-" prefix:
 pki/scripts/gen-leaf.sh community-esteid2025 <code> <SURNAME> <GIVEN> auth
 pki/scripts/gen-leaf.sh community-esteid2025 <code> <SURNAME> <GIVEN> sign
@@ -60,7 +69,9 @@ loads a CA env, renders an OpenSSL config from `pki/config/templates/*.tmpl` via
 intermediates (CSR signed by the parent, extensions from `ext-intermediate.cnf.tmpl` with the
 *parent's* revocation URLs). `gen-leaf.sh` renders a per-leaf config from `leaf-<family>.cnf.tmpl`
 (person DN + issuer URLs + generation-specific profile knobs from the issuer's env) and signs it.
-Note: `openssl ca` emits the subject DN in the `policy` section's field order. Every issued
+Note: `openssl ca` emits the subject DN in the `policy` section's field order (Mobile-ID leaves
+are signed with `-preserveDN`, so theirs is the template's `req_dn` order). Extensions come out
+in the order of the template's `ext_*` section. Every issued
 `.crt` and the trust bundles are written as a human-readable `x509 -text` dump followed by
 the PEM (via `annotate_cert` in `lib/common.sh`); readers ignore text before the BEGIN line.
 
@@ -88,7 +99,9 @@ The `.gitignore` re-includes `pki/fixtures/` despite the global `*.key` rule.
 
 ## Status / what's next
 
-ID-card and **Smart-ID** families done and verified; Docker image built, serves CRL+OCSP+trust
+ID-card and **Smart-ID** families done and verified; **Mobile-ID** family written, its issuer
+`community-eidq2021e` (`EID-Q 2021E`, under chain B's `ROOT G1E`) issuing EC P-256 leaves with
+no EKU and no SAN, a sample identity baked in by default. Docker image built, serves CRL+OCSP+trust
 bundles (smoke test green). Smart-ID adds chain B (SK `ROOT G1E → EID-Q 2024E` qualified +
 `EID-NQ 2021E` non-qualified): RSA-6144 leaves, custom auth EKU `1.3.6.1.4.1.62306.5.7.0`, SAN
 account number, qcStatements on qualified-sign only; SK policy/EKU OIDs kept **real** (SK DEMO
@@ -98,8 +111,7 @@ CAs but no baked Smart-ID identities. PKCS#12 export (`gen-p12.sh`) and a **mana
 fcgiwrap → `management/api/dispatch.sh`: REST — toggle OCSP/CRL, issue/fetch/revoke leaves,
 set OCSP status good/revoked/unknown) are in. The API is **spec-first**
 (`management/api/openapi.yaml`, OpenAPI 3.0) and conformance-tested with Schemathesis via
-`docker/conformance.sh` (passes clean). Next per build order: **Mobile-ID** (`EID-Q 2021E`,
-EC P-256, no EKU — reuses chain B's `ROOT G1E`). OCSP responders sign with a per-CA
+`docker/conformance.sh` (passes clean). OCSP responders sign with a per-CA
 **delegated responder certificate** (`gen-ocsp-signer.sh`; never pinned, renewed at container
 start; `OCSP_SIGNER=ca` for the CA key). Later: an
 LDAP cert directory, and a UI (`management/ui/`, served same-origin). Full roadmap:

@@ -25,13 +25,12 @@ the authoritative build order and cert-profile details live in
   the CA key; issued at build, renewed at container start, never pinned
   ([`docs/docker.md`](docker.md#ocsp-responder-certificates)). `OCSP_SIGNER=ca` signs
   with the CA key. Not reproduced: the real responders' monthly rotation and `ArchiveCutoff`.
-
-## Planned — eID means
-
-### Mobile-ID
-Identities under `EID-Q 2021E`, EC P-256, no EKU (no SAN). Next in the build order — reuses
-chain B's `ROOT G1E` (already built for Smart-ID); adds the `EID-Q 2021E` issuer and a
-`mobileid` leaf profile. See [`docs/real-world-pki.md §3.2`](real-world-pki.md) for the profile.
+- **Mobile-ID family** — issuer `EID-Q 2021E` under chain B's `ROOT G1E`; EC P-256 leaves, no
+  EKU, no SAN, qcStatements on the sign leaf only. The leaf follows the certificates SK DEMO
+  issues, down to the subject and extension order, the ecdsa-with-SHA256 signature, the
+  16-byte serial and the validity of 1830 days less one second
+  ([`docs/real-world-pki.md §3.2`](real-world-pki.md)). A sample identity is baked into the
+  default image. Not reproduced: the legacy RSA chain (`EID-SK 2016`) and RSA-2048 leaves.
 
 ## Planned — infrastructure & fidelity
 

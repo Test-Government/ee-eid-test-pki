@@ -12,7 +12,8 @@ consuming project's truststore keeps working across restarts) and serves it:
 `<ca>` is a CA id. All ids/filenames/paths carry a **`community-`** prefix so they never
 clash with a client's real Estonian CA files: `community-eegovca2025`,
 `community-esteid2025`, `community-eegovca2018`, `community-esteid2018` (ID-card), plus
-`community-rootg1e`, `community-eidq2024e`, `community-eidnq2021e` (Smart-ID; Mobile-ID later).
+`community-rootg1e`, `community-eidq2024e`, `community-eidnq2021e` (Smart-ID),
+`community-eidq2021e` (Mobile-ID, under the same `community-rootg1e`).
 
 ## Build & run standalone
 
@@ -333,7 +334,8 @@ disabled comes from those endpoints on 8080/8081, not this API). JSON errors are
 | `GET /cas/{ca}/revocations` | — | list revoked entries (cert serial, personal code, time, reason) |
 
 Leaf endpoints (issue / `.crt` / `.p12` / status) take an optional **`?country=<CC>`** (default
-`EE`) — the ETSI `PNO<CC>-` serialNumber prefix + subject `C`. Smart-ID spans EE/LV/LT/BE.
+`EE`) — the ETSI `PNO<CC>-` serialNumber prefix + subject `C`. Smart-ID spans EE/LV/LT/BE,
+Mobile-ID EE/LT.
 
 Examples (from a test suite / another container on the same network):
 
