@@ -71,6 +71,13 @@ if [ "${FRESH_CA:-0}" != "1" ] && fixture_exists "$CA_ID"; then
   exit 0
 fi
 
+# No pinned fixture and no FRESH_CA=1: this CA gets a new identity on every build, so
+# nothing that trusts or pins it survives a rebuild. Say so; the build goes on.
+if [ "${FRESH_CA:-0}" != "1" ]; then
+  warn "no pinned fixture for '$CA_ID' — minting a new key and certificate for it."
+  warn "  It will differ on every build. Pin it (see pki/fixtures/README.md) and commit pki/fixtures/ca/$CA_ID/."
+fi
+
 # Minting a new CA identity: never reuse a key already on disk (gen_key keeps
 # existing files). A leftover key — e.g. the image's baked /pki/out, built from
 # the PUBLIC pinned fixtures — would get a fresh cert silently re-issued over it.
