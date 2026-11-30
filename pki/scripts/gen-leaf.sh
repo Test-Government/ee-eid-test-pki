@@ -136,7 +136,19 @@ case "$CA_FAMILY" in
     # would reorder them to the CA's policy section; -preserveDN keeps the order of the
     # request, which is the template's.
     ca_opts+=(-preserveDN)
+    # Real Mobile-ID leaves carry the authority key identifier BEFORE the subject key
+    # identifier. OpenSSL (3.2 and later) evaluates a section's subjectKeyIdentifier in the
+    # place of an authorityKeyIdentifier that precedes it, swapping the two. The template
+    # therefore gives the subject key identifier by OID and value, which OpenSSL leaves where
+    # it stands: SHA-1 of the public key's bit string (RFC 5280 4.2.1.2 method 1), the same
+    # value `subjectKeyIdentifier = hash` yields. For an uncompressed EC point the bit string
+    # is the tail of the SubjectPublicKeyInfo: 65 bytes on P-256.
+    [ "$LEAF_KEY_ALG" = "ec" ] && [ "$LEAF_KEY_PARAM" = "prime256v1" ] \
+      || die "mobileid: the subject key identifier is computed for EC P-256 keys only (issuer '$issuer' has $LEAF_KEY_ALG $LEAF_KEY_PARAM)"
+    ski_hex="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 65 | openssl dgst -sha1 -r | cut -c1-40)"
+    [ "${#ski_hex}" = 40 ] || die "mobileid: could not compute the subject key identifier"
     render_template "$TEMPLATE_DIR/leaf-mobileid.cnf.tmpl" "$cnf" \
+      "SKI_HEX=$ski_hex" \
       "P_C=$PERSON_C" \
       "P_CN=$cn" \
       "P_SURNAME=$surname" \

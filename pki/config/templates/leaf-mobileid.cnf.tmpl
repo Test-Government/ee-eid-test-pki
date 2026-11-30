@@ -33,7 +33,7 @@ authorityKeyIdentifier = keyid:always
 authorityInfoAccess    = @aia
 certificatePolicies    = @pol_ncpplus,@pol_mid
 @CDP_LINE@
-subjectKeyIdentifier   = hash
+2.5.29.14              = ASN1:FORMAT:HEX,OCTETSTRING:@SKI_HEX@
 keyUsage               = critical,digitalSignature
 
 # --- Signature (QES) certificate ------------------------------------------
@@ -44,7 +44,7 @@ authorityInfoAccess    = @aia
 certificatePolicies    = @pol_qcp,@pol_mid
 qcStatements           = ASN1:SEQUENCE:qc_seq_sign
 @CDP_LINE@
-subjectKeyIdentifier   = hash
+2.5.29.14              = ASN1:FORMAT:HEX,OCTETSTRING:@SKI_HEX@
 keyUsage               = critical,nonRepudiation
 
 # --- Shared sections -------------------------------------------------------
