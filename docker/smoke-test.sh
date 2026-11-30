@@ -56,25 +56,33 @@ for inter in "${ISSUERS[@]}"; do
       bad "OCSP $inter $t"; echo "$out" | sed 's/^/      /'
     fi
   done
-  # Who signed the response. By default the CA key: no responder certificate is involved.
-  # With OCSP_SIGNER=delegated in the container the CA's delegated responder certificate
-  # signs and is sent along: "<CA> OCSP RESPONDER YYYYMM" with EKU OCSP Signing and
-  # ocsp-nocheck.
-  resp="$(openssl ocsp -issuer "ca/$inter/$inter.crt" \
-            -cert "$L/PNOEE-$code-sign.crt" \
-            -url "$OCSP/$inter" -noverify -no_nonce -resp_text 2>&1)"
-  if [ "${SMOKE_OCSP_SIGNER:-ca}" != "delegated" ]; then
-    if echo "$resp" | grep -q "OCSP RESPONDER [0-9]\{6\}"; then
-      bad "OCSP $inter signed with the CA key"
+done
+
+echo "=== OCSP: who signs, every CA ==="
+# Every responder is asked about a serial it does not know: the answer ("unknown") is signed
+# like any other, and its Responder Id names the signer. By default that is the CA itself.
+# With OCSP_SIGNER=delegated in the container it is the CA's delegated responder certificate,
+# "<CA> OCSP RESPONDER YYYYMM", which must be on disk with EKU OCSP Signing and ocsp-nocheck.
+for ca in "${CAS[@]}"; do
+  resp="$(openssl ocsp -issuer "ca/$ca/$ca.crt" -serial 1 \
+            -url "$OCSP/$ca" -noverify -no_nonce -resp_text 2>&1)"
+  rid="$(echo "$resp" | grep -m1 "Responder Id:")"
+  if ! echo "$resp" | grep -q "OCSP Response Status: successful" || [ -z "$rid" ]; then
+    bad "OCSP $ca answers a signed response"; echo "$resp" | head -5 | sed 's/^/      /'
+  elif [ "${SMOKE_OCSP_SIGNER:-ca}" != "delegated" ]; then
+    if echo "$rid" | grep -q "OCSP RESPONDER"; then
+      bad "OCSP $ca signed with the CA key"; echo "      $rid"
     else
-      ok "OCSP $inter signed with the CA key"
+      ok "OCSP $ca signed with the CA key"
     fi
   else
-    if echo "$resp" | grep -q "OCSP RESPONDER [0-9]\{6\}" \
-       && echo "$resp" | grep -q "OCSP Signing" && echo "$resp" | grep -q "OCSP No Check"; then
-      ok "OCSP $inter signed by a delegated responder certificate"
+    signer="ca/$ca/ocsp/$ca-ocsp.crt"
+    ext="$(openssl x509 -in "$signer" -noout -text 2>&1)"
+    if echo "$rid" | grep -q "OCSP RESPONDER [0-9]\{6\}" \
+       && echo "$ext" | grep -q "OCSP Signing" && echo "$ext" | grep -q "OCSP No Check"; then
+      ok "OCSP $ca signed by a delegated responder certificate"
     else
-      bad "OCSP $inter signed by a delegated responder certificate"
+      bad "OCSP $ca signed by a delegated responder certificate"; echo "      $rid"
     fi
   fi
 done

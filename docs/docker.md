@@ -30,6 +30,10 @@ docker cp <container>:/pki/out /tmp/eidpki-out
 docker/smoke-test.sh /tmp/eidpki-out            # HTTP + CRL + OCSP + API checks (use a FRESH container: it issues + revokes a leaf)
 ```
 
+The script checks who signed the OCSP responses, so it has to know the container's mode:
+against a container started with `OCSP_SIGNER=delegated`, run it with
+`SMOKE_OCSP_SIGNER=delegated` (see [OCSP responder certificates](#ocsp-responder-certificates)).
+
 ## Endpoint URLs baked into certs
 
 Issued certs embed AIA / CRL / OCSP URLs built from two bases:
@@ -267,15 +271,25 @@ that CA (`/pki/out/ca/<ca>/ocsp/<ca>-ocsp.crt`), as the real eID responders do
   (DSS / DigiDoc4j do) need this: of the CA certificates only `ESTEID2018` carries that EKU.
 
 The certificate is **not pinned**: it chains to the pinned CA, so nothing has to trust it by
-itself. It is issued at image build and, with `OCSP_SIGNER=delegated`, re-issued at container start when it is missing, was
-issued by another CA key (`FRESH_CA`, bring-your-own fixtures, an older mounted `/pki/out`) or
-has under 30 days left; do not put it into a truststore or trust list as an anchor of its own.
+itself; do not put it into a truststore or trust list as an anchor of its own. It exists only
+with `OCSP_SIGNER=delegated`: nothing is issued at image build, and the default mode issues
+none. A responder gets its certificate when it starts, and a new one when the old one is
+missing, was issued by another CA key (`FRESH_CA`, bring-your-own fixtures) or has under 30
+days left; a running container checks hourly and restarts a responder whose certificate has
+come that close to expiry.
+
+The CA signs it outside its database: it has a random 16-byte serial, no entry in the CA's
+index and does not move the CA's serial counter, so the leaves a CA issues are the same in
+both modes. Asked for the responder certificate's own status, a responder answers `unknown`.
+
+If a responder certificate cannot be issued, that CA's responder signs with the CA key and
+the log says so: a `WARN` line, and `(signer: CA key)` on the responder's start line.
 
 | Env | Default | |
 |---|---|---|
 | `OCSP_SIGNER` | `ca` | `ca` = sign with the CA key and certificate (responder == issuer); `delegated` = sign with the CA's delegated responder certificate. Any other value stops the container |
 | `OCSP_SIGNER_DAYS` | `365` | validity of a newly issued responder certificate |
-| `OCSP_SIGNER_RENEW_DAYS` | `30` | re-issue at start when fewer days are left |
+| `OCSP_SIGNER_RENEW_DAYS` | `30` | re-issue when fewer days are left |
 | `OCSP_SIGNER_KEY_ALG` / `OCSP_SIGNER_KEY_PARAM` | `ec` / `prime256v1` | responder key |
 
 ## Logging (CRL & OCSP requests)

@@ -17,12 +17,10 @@ INTERS=(community-eidq2024e community-eidnq2021e)
 # existing key), so building it here is idempotent.
 bash "$SCRIPTS/gen-ca.sh"  "$ROOT"
 bash "$SCRIPTS/gen-crl.sh" "$ROOT"
-bash "$SCRIPTS/gen-ocsp-signer.sh" "$ROOT"
 for inter in "${INTERS[@]}"; do
   log "=== building Smart-ID issuer: $ROOT -> $inter ==="
   bash "$SCRIPTS/gen-ca.sh"  "$inter"
   bash "$SCRIPTS/gen-crl.sh" "$inter"
-  bash "$SCRIPTS/gen-ocsp-signer.sh" "$inter"
 done
 
 if [ "${SMARTID_SAMPLE:-0}" = "1" ]; then

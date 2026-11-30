@@ -22,9 +22,10 @@ the authoritative build order and cert-profile details live in
   Verified against §3.3.
 - **Delegated OCSP responder certificates** — with `OCSP_SIGNER=delegated` each responder
   signs with a per-CA certificate (EKU `id-kp-OCSPSigning`, `id-pkix-ocsp-nocheck`,
-  CN `<CA> OCSP RESPONDER YYYYMM`) instead of the CA key; issued at build, renewed at
-  container start, never pinned ([`docs/docker.md`](docker.md#ocsp-responder-certificates)).
-  The default stays the CA key. Not reproduced: the real responders' monthly rotation and `ArchiveCutoff`.
+  CN `<CA> OCSP RESPONDER YYYYMM`) instead of the CA key; issued when a responder starts,
+  renewed before expiry, never pinned
+  ([`docs/docker.md`](docker.md#ocsp-responder-certificates)). The default stays the CA key.
+  Not reproduced: the real responders' monthly rotation and `ArchiveCutoff`.
 
 ## Planned — eID means
 
