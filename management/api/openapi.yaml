@@ -258,7 +258,7 @@ components:
       schema:
         type: string
         enum: [community-eegovca2018, community-esteid2018, community-eegovca2025, community-esteid2025,
-               community-rootg1e, community-eidq2024e, community-eidnq2021e]
+               community-rootg1e, community-eidq2024e, community-eidnq2021e, community-eidq2021e]
     IssuingCa:
       name: ca
       in: path
@@ -266,7 +266,8 @@ components:
       description: Issuing (intermediate) CA id — leaves live under these
       schema:
         type: string
-        enum: [community-esteid2018, community-esteid2025, community-eidq2024e, community-eidnq2021e]
+        enum: [community-esteid2018, community-esteid2025, community-eidq2024e, community-eidnq2021e,
+               community-eidq2021e]
     Code:
       name: code
       in: path
