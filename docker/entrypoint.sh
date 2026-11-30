@@ -30,17 +30,24 @@ fi
 # issuer). OCSP_SIGNER=delegated makes each sign with its CA's delegated responder
 # certificate instead (<ca>/ocsp/<ca>-ocsp.crt: EKU OCSPSigning + ocsp-nocheck,
 # issued by the CA — as the real eID responders do), which is then sent along in
-# every response.
+# every response. start_responder asks gen-ocsp-signer.sh for that certificate on every
+# (re)start of a responder: it is issued when missing, issued by another CA key or about to
+# expire, and kept otherwise. If that fails, the responder signs with the CA key, and says so.
 # Managed via pid/port files so a revocation can restart just one
 # (the openssl responder caches its index at startup and won't see new
 # revocations otherwise). start_responder kills any prior instance first.
 # ---------------------------------------------------------------------------
 start_responder() {  # start_responder <id> <port>
   local id="$1" port="$2" d="$CA_DIR/$1" oldpid newpid i
-  local rsigner="$d/$id.crt" rkey="$d/private/$id.key"
-  if [ "$OCSP_SIGNER" = "delegated" ] && [ -f "$d/ocsp/$id-ocsp.crt" ] && [ -f "$d/ocsp/$id-ocsp.key" ]; then
-    rsigner="$d/ocsp/$id-ocsp.crt"; rkey="$d/ocsp/$id-ocsp.key"
+  local rsigner="$d/$id.crt" rkey="$d/private/$id.key" signer="CA key"
+  if [ "$OCSP_SIGNER" = "delegated" ]; then
+    if bash /pki/scripts/gen-ocsp-signer.sh "$id" >/dev/null; then
+      rsigner="$d/ocsp/$id-ocsp.crt"; rkey="$d/ocsp/$id-ocsp.key"; signer="delegated responder certificate"
+    else
+      echo "[entrypoint] WARN: no usable delegated OCSP signer for '$id'; its responder signs with the CA key" >&2
+    fi
   fi
+  echo "[entrypoint] OCSP responder for '$id' -> 127.0.0.1:$port (signer: $signer)"
   # Stop any prior instance and WAIT for it to release the port before rebinding
   # (openssl ocsp sets no SO_REUSEADDR; an immediate rebind can lose the race).
   if [ -f "$OCSPD/$id.pid" ]; then
@@ -69,23 +76,11 @@ start_responder() {  # start_responder <id> <port>
   return 1
 }
 
-# Delegated responder certificates: issue any that are missing, were issued by another
-# CA key or are about to expire (a baked image ages; a mounted /pki/out may predate them).
-# Non-fatal: without one, that CA's responder falls back to signing with the CA key.
 OCSP_SIGNER="${OCSP_SIGNER:-ca}"
 case "$OCSP_SIGNER" in
   ca|delegated) ;;
   *) echo "[entrypoint] ERROR: OCSP_SIGNER must be 'ca' or 'delegated', not '$OCSP_SIGNER'" >&2; exit 1 ;;
 esac
-if [ "$OCSP_SIGNER" = "delegated" ]; then
-  for d in "$CA_DIR"/*/; do
-    [ -d "$d" ] || continue
-    id="$(basename "$d")"
-    [ -f "$d/$id.crt" ] || continue
-    bash /pki/scripts/gen-ocsp-signer.sh "$id" >/dev/null \
-      || echo "[entrypoint] WARN: no delegated OCSP signer for '$id'; its responder signs with the CA key" >&2
-  done
-fi
 
 ocsp_locations=""
 port=9001
@@ -97,7 +92,6 @@ for d in "$CA_DIR"/*/; do
   # text+PEM dump that Windows CryptoAPI can't parse, so emit a clean DER for
   # /certs to serve (matches what real eID AIA endpoints return).
   openssl x509 -in "$d/$id.crt" -outform DER -out "$d/$id.der" 2>/dev/null || true
-  echo "[entrypoint] OCSP responder for '$id' -> 127.0.0.1:$port (signer: $OCSP_SIGNER)"
   start_responder "$id" "$port" || true   # non-fatal: nginx returns 502 if a responder is down
   # nginx routes: 503 if a global or per-CA disable flag exists, else proxy.
   ocsp_locations+="
@@ -120,7 +114,19 @@ done
 # responders survive (unlike a process spawned from a short-lived CGI request).
 # ---------------------------------------------------------------------------
 ocsp_reloader() {
+  local tick=0 p cid crt
   while :; do
+    # Hourly, with delegated signing: a responder whose certificate has come within its
+    # renewal window (or is gone) is restarted, which renews it.
+    tick=$((tick + 1))
+    if [ "$OCSP_SIGNER" = "delegated" ] && [ $((tick % 3600)) -eq 0 ]; then
+      for p in "$OCSPD"/*.port; do
+        [ -e "$p" ] || continue
+        cid="$(basename "${p%.port}")"; crt="$CA_DIR/$cid/ocsp/$cid-ocsp.crt"
+        openssl x509 -in "$crt" -noout -checkend "$(( ${OCSP_SIGNER_RENEW_DAYS:-30} * 86400 ))" >/dev/null 2>&1 \
+          || : >"$OCSPD/$cid.reload"
+      done
+    fi
     for f in "$OCSPD"/*.reload; do
       [ -e "$f" ] || continue
       local rid rport
@@ -128,7 +134,7 @@ ocsp_reloader() {
       rport="$(cat "$OCSPD/$rid.port" 2>/dev/null || true)"
       rm -f "$f"
       [ -n "$rport" ] || continue
-      echo "[entrypoint] reloading OCSP responder '$rid' (revocation changed)"
+      echo "[entrypoint] reloading OCSP responder '$rid'"
       start_responder "$rid" "$rport" || true
     done
     sleep 1

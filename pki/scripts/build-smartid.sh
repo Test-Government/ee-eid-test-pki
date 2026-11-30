@@ -18,12 +18,10 @@ INTERS=(community-eidq2024e community-eidnq2021e)
 # (run after this script by build-all.sh) keeps the root it finds.
 bash "$SCRIPTS/gen-ca.sh"  "$ROOT"
 bash "$SCRIPTS/gen-crl.sh" "$ROOT"
-bash "$SCRIPTS/gen-ocsp-signer.sh" "$ROOT"
 for inter in "${INTERS[@]}"; do
   log "=== building Smart-ID issuer: $ROOT -> $inter ==="
   bash "$SCRIPTS/gen-ca.sh"  "$inter"
   bash "$SCRIPTS/gen-crl.sh" "$inter"
-  bash "$SCRIPTS/gen-ocsp-signer.sh" "$inter"
 done
 
 if [ "${SMARTID_SAMPLE:-0}" = "1" ]; then

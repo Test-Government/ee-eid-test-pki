@@ -46,16 +46,25 @@ done
 
 echo
 echo "===== DELEGATED OCSP RESPONDER CERTIFICATES ====="
+# They exist only where gen-ocsp-signer.sh has run: a container started with
+# OCSP_SIGNER=delegated, or by hand. A failure is shown and the script goes on.
 for g in "${CHAINS[@]}"; do
   set -- $g; root="$1"; inter="$2"
   # Root-issued responder: verified against the root alone; issuer-issued: root + issuer.
-  printf '%-78s ' "verify: $root-ocsp.crt"
-  openssl verify -purpose ocsphelper -CAfile "ca/$root/$root.crt" "ca/$root/ocsp/$root-ocsp.crt" 2>&1
-  printf '%-78s ' "verify: $inter-ocsp.crt"
-  openssl verify -purpose ocsphelper -CAfile "ca/$root/$root.crt" -untrusted "ca/$inter/$inter.crt" \
-    "ca/$inter/ocsp/$inter-ocsp.crt" 2>&1
+  for id in "$root" "$inter"; do
+    printf '%-78s ' "verify: $id-ocsp.crt"
+    if [ ! -f "ca/$id/ocsp/$id-ocsp.crt" ]; then echo "not issued"; continue; fi
+    if [ "$id" = "$root" ]; then
+      openssl verify -purpose ocsphelper -CAfile "ca/$root/$root.crt" "ca/$id/ocsp/$id-ocsp.crt" 2>&1 || true
+    else
+      openssl verify -purpose ocsphelper -CAfile "ca/$root/$root.crt" -untrusted "ca/$inter/$inter.crt" \
+        "ca/$id/ocsp/$id-ocsp.crt" 2>&1 || true
+    fi
+  done
 done
-decode "community-esteid2025 OCSP responder" "ca/community-esteid2025/ocsp/community-esteid2025-ocsp.crt"
+if [ -f ca/community-esteid2025/ocsp/community-esteid2025-ocsp.crt ]; then
+  decode "community-esteid2025 OCSP responder" "ca/community-esteid2025/ocsp/community-esteid2025-ocsp.crt"
+fi
 
 for g in "${CHAINS[@]}"; do
   set -- $g; inter="$2"; code="$(sample_code "$inter")"

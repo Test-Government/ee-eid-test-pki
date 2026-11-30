@@ -19,13 +19,11 @@ if [ -f "$PKI_OUT/ca/$ROOT/$ROOT.crt" ] && [ -f "$PKI_OUT/ca/$ROOT/private/$ROOT
 else
   bash "$SCRIPTS/gen-ca.sh"  "$ROOT"
   bash "$SCRIPTS/gen-crl.sh" "$ROOT"
-  bash "$SCRIPTS/gen-ocsp-signer.sh" "$ROOT"
 fi
 
 log "=== building Mobile-ID issuer: $ROOT -> $INTER ==="
 bash "$SCRIPTS/gen-ca.sh"  "$INTER"
 bash "$SCRIPTS/gen-crl.sh" "$INTER"
-bash "$SCRIPTS/gen-ocsp-signer.sh" "$INTER"
 
 IFS=$'\t' read -r code surname given <<<"$(sample_identity "$INTER")"
 log "=== issuing sample Mobile-ID identity under $INTER ==="

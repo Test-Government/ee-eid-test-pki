@@ -23,6 +23,9 @@ pki/
     gen-leaf.sh ...          issue one natural-person leaf (auth|sign)
     gen-p12.sh ...           export an issued leaf (key+cert+chain) as PKCS#12
     gen-crl.sh <id>          (re)generate a CA's CRL
+    gen-ocsp-signer.sh <id>  issue (or keep) a CA's delegated OCSP responder certificate,
+                             out/ca/<id>/ocsp/; the builds do not run it, the container does
+                             with OCSP_SIGNER=delegated
     make-trust-bundles.sh    assemble out/trust/community-{roots,cas}.pem
     build-idcard.sh          build both ID-card chains + a sample identity
     build-smartid.sh         build the Smart-ID issuers (sample identities: SMARTID_SAMPLE=1)

@@ -17,8 +17,6 @@ for chain in "${CHAINS[@]}"; do
   bash "$SCRIPTS/gen-ca.sh"  "$inter"
   bash "$SCRIPTS/gen-crl.sh" "$root"
   bash "$SCRIPTS/gen-crl.sh" "$inter"
-  bash "$SCRIPTS/gen-ocsp-signer.sh" "$root"
-  bash "$SCRIPTS/gen-ocsp-signer.sh" "$inter"
   log "=== issuing sample identity under $inter ==="
   bash "$SCRIPTS/gen-leaf.sh" "$inter" "$code" "$surname" "$given" auth
   bash "$SCRIPTS/gen-leaf.sh" "$inter" "$code" "$surname" "$given" sign
