@@ -396,6 +396,13 @@ EOF
 # seg[0]=cas seg[1]=<ca> seg[2]=leaves seg[3]=<code> seg[4]=<type>[.ext] seg[5]=status
 route_notfound() { notfound "no route: $method $path"; }
 
+# A CA segment that is not a plain id is no CA. Without this, sane() would strip it, and a
+# segment it strips to nothing (control or non-ASCII characters) would reach the handlers as
+# "no CA given": PUT /cas/<such a segment>/crl would switch every CA's CRL.
+case "$path" in
+  "/cas/"*) [[ "${seg[1]:-}" =~ ^[A-Za-z0-9._-]+$ ]] || { notfound "unknown ca"; exit 0; } ;;
+esac
+
 case "$method" in
   GET)
     case "$path" in
