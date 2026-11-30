@@ -111,8 +111,9 @@ CAs but no baked Smart-ID identities. PKCS#12 export (`gen-p12.sh`) and a **mana
 fcgiwrap → `management/api/dispatch.sh`: REST — toggle OCSP/CRL, issue/fetch/revoke leaves,
 set OCSP status good/revoked/unknown) are in. The API is **spec-first**
 (`management/api/openapi.yaml`, OpenAPI 3.0) and conformance-tested with Schemathesis via
-`docker/conformance.sh` (passes clean). OCSP responders sign with a per-CA
-**delegated responder certificate** (`gen-ocsp-signer.sh`; never pinned, renewed at container
-start; `OCSP_SIGNER=ca` for the CA key). Later: an
+`docker/conformance.sh` (passes clean). OCSP responders sign with the CA key; with
+`OCSP_SIGNER=delegated` they sign with a per-CA **delegated responder certificate**
+(`gen-ocsp-signer.sh`; never pinned, renewed at container start). The CA key stays the
+default so that consumers of the image see no change they did not ask for. Later: an
 LDAP cert directory, and a UI (`management/ui/`, served same-origin). Full roadmap:
 `docs/ROADMAP.md`.

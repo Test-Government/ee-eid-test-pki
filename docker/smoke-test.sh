@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Smoke-test a running eid-test-pki container's HTTP + CRL + OCSP + API endpoints.
 #   smoke-test.sh <out-dir> [http-base] [ocsp-base] [api-base]
+#   SMOKE_OCSP_SIGNER=delegated  the container runs with OCSP_SIGNER=delegated (default: ca)
 # <out-dir> is a copy of the container's /pki/out (docker cp eidpki:/pki/out <dir>),
 # needed because OCSP/verify require the container's own CA + leaf certs.
 # The management-API section mutates container state (issues + revokes a leaf),
@@ -51,20 +52,26 @@ for sample in "${SAMPLES[@]}"; do
     out="$(openssl ocsp -issuer "ca/$inter/$inter.crt" \
              -cert "$L/PNOEE-$code-$t.crt" \
              -url "$OCSP/$inter" -CAfile trust/community-cas.pem -no_nonce 2>&1)"
-    if echo "$out" | grep -q ": good"; then
-      ok "OCSP $inter $t -> good"
+    if echo "$out" | grep -q ": good" && echo "$out" | grep -q "Response verify OK"; then
+      ok "OCSP $inter $t -> good, response verified"
     else
       bad "OCSP $inter $t"; echo "$out" | sed 's/^/      /'
     fi
   done
-  # The response is signed by the CA's delegated responder certificate, not by the CA:
-  # the certificate sent along is "<CA> OCSP RESPONDER YYYYMM" with EKU OCSP Signing and
-  # ocsp-nocheck. (OCSP_SIGNER=ca in the container turns this off; then skip with
-  # SMOKE_OCSP_SIGNER=ca.)
-  if [ "${SMOKE_OCSP_SIGNER:-delegated}" != "ca" ]; then
-    resp="$(openssl ocsp -issuer "ca/$inter/$inter.crt" \
-              -cert "$L/PNOEE-$code-sign.crt" \
-              -url "$OCSP/$inter" -noverify -no_nonce -resp_text 2>&1)"
+  # Who signed the response. By default the CA key: no responder certificate is involved.
+  # With OCSP_SIGNER=delegated in the container the CA's delegated responder certificate
+  # signs and is sent along: "<CA> OCSP RESPONDER YYYYMM" with EKU OCSP Signing and
+  # ocsp-nocheck.
+  resp="$(openssl ocsp -issuer "ca/$inter/$inter.crt" \
+            -cert "$L/PNOEE-$code-sign.crt" \
+            -url "$OCSP/$inter" -noverify -no_nonce -resp_text 2>&1)"
+  if [ "${SMOKE_OCSP_SIGNER:-ca}" != "delegated" ]; then
+    if echo "$resp" | grep -q "OCSP RESPONDER [0-9]\{6\}"; then
+      bad "OCSP $inter signed with the CA key"
+    else
+      ok "OCSP $inter signed with the CA key"
+    fi
+  else
     if echo "$resp" | grep -q "OCSP RESPONDER [0-9]\{6\}" \
        && echo "$resp" | grep -q "OCSP Signing" && echo "$resp" | grep -q "OCSP No Check"; then
       ok "OCSP $inter signed by a delegated responder certificate"

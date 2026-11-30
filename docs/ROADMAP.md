@@ -20,11 +20,11 @@ the authoritative build order and cert-profile details live in
   account number, qcStatements on qualified-sign only; SK OIDs kept real (§4.2). Default image
   ships the CAs; sample leaves are opt-in (`SMARTID_SAMPLE=1` — RSA-6144 keygen is slow).
   Verified against §3.3.
-- **Delegated OCSP responder certificates** — each responder signs with a per-CA certificate
-  (EKU `id-kp-OCSPSigning`, `id-pkix-ocsp-nocheck`, CN `<CA> OCSP RESPONDER YYYYMM`) instead of
-  the CA key; issued at build, renewed at container start, never pinned
-  ([`docs/docker.md`](docker.md#ocsp-responder-certificates)). `OCSP_SIGNER=ca` signs
-  with the CA key. Not reproduced: the real responders' monthly rotation and `ArchiveCutoff`.
+- **Delegated OCSP responder certificates** — with `OCSP_SIGNER=delegated` each responder
+  signs with a per-CA certificate (EKU `id-kp-OCSPSigning`, `id-pkix-ocsp-nocheck`,
+  CN `<CA> OCSP RESPONDER YYYYMM`) instead of the CA key; issued at build, renewed at
+  container start, never pinned ([`docs/docker.md`](docker.md#ocsp-responder-certificates)).
+  The default stays the CA key. Not reproduced: the real responders' monthly rotation and `ArchiveCutoff`.
 - **Mobile-ID family** — issuer `EID-Q 2021E` under chain B's `ROOT G1E`; EC P-256 leaves, no
   EKU, no SAN, qcStatements on the sign leaf only. The leaf follows the certificates SK DEMO
   issues, down to the subject and extension order, the ecdsa-with-SHA256 signature, the

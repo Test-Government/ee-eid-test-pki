@@ -255,9 +255,10 @@ AES defaults. Mount a `/pki/out` volume to keep the file after the container sto
 
 ## OCSP responder certificates
 
-Each CA's responder signs with a **delegated responder certificate** issued by that CA
-(`/pki/out/ca/<ca>/ocsp/<ca>-ocsp.crt`), as the real eID responders do (RFC 6960 §4.2.2.2),
-not with the CA key:
+By default each CA's responder signs with the CA key and certificate (responder == issuer).
+With `-e OCSP_SIGNER=delegated` it signs with a **delegated responder certificate** issued by
+that CA (`/pki/out/ca/<ca>/ocsp/<ca>-ocsp.crt`), as the real eID responders do
+(RFC 6960 §4.2.2.2):
 
 - subject `CN=<CA CN> OCSP RESPONDER YYYYMM` under the community organisation;
 - `extendedKeyUsage` critical `OCSPSigning`, `keyUsage` critical `digitalSignature`,
@@ -267,13 +268,13 @@ not with the CA key:
   (DSS / DigiDoc4j do) need this: of the CA certificates only `ESTEID2018` carries that EKU.
 
 The certificate is **not pinned**: it chains to the pinned CA, so nothing has to trust it by
-itself. It is issued at image build and re-issued at container start when it is missing, was
+itself. It is issued at image build and, with `OCSP_SIGNER=delegated`, re-issued at container start when it is missing, was
 issued by another CA key (`FRESH_CA`, bring-your-own fixtures, an older mounted `/pki/out`) or
 has under 30 days left; do not put it into a truststore or trust list as an anchor of its own.
 
 | Env | Default | |
 |---|---|---|
-| `OCSP_SIGNER` | `delegated` | `ca` = sign with the CA key and certificate (responder == issuer) |
+| `OCSP_SIGNER` | `ca` | `ca` = sign with the CA key and certificate (responder == issuer); `delegated` = sign with the CA's delegated responder certificate. Any other value stops the container |
 | `OCSP_SIGNER_DAYS` | `365` | validity of a newly issued responder certificate |
 | `OCSP_SIGNER_RENEW_DAYS` | `30` | re-issue at start when fewer days are left |
 | `OCSP_SIGNER_KEY_ALG` / `OCSP_SIGNER_KEY_PARAM` | `ec` / `prime256v1` | responder key |
