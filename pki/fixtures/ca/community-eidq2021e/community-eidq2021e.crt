@@ -1,0 +1,77 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number: 4100 (0x1004)
+        Signature Algorithm: ecdsa-with-SHA512
+        Issuer: C=EE,O=EE eID Community Test PKI,organizationIdentifier=NTREE-00000000,CN=COMMUNITY TEST of SK ID Solutions ROOT G1E
+        Validity
+            Not Before: Nov 30 15:39:16 2026 GMT
+            Not After : Nov 26 15:39:16 2041 GMT
+        Subject: C=EE,O=EE eID Community Test PKI,organizationIdentifier=NTREE-00000000,CN=COMMUNITY TEST of SK ID Solutions EID-Q 2021E
+        Subject Public Key Info:
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (384 bit)
+                pub:
+                    04:40:61:a3:df:82:f9:3b:44:be:80:82:be:82:d3:
+                    fa:f0:b0:a4:fc:85:24:dd:d8:76:a5:fc:3f:bd:e0:
+                    f5:4b:f1:35:5c:d6:3d:68:90:c7:2f:81:f3:a8:94:
+                    e3:bf:b9:94:65:b9:67:25:5a:55:5c:1e:2e:74:95:
+                    d5:1d:aa:39:dd:a0:ac:51:48:fa:b0:fd:68:ab:93:
+                    3b:27:6d:fe:ba:71:43:30:08:a6:06:fc:a7:8b:fd:
+                    fb:c5:c1:f2:ce:18:00
+                ASN1 OID: secp384r1
+                NIST CURVE: P-384
+        X509v3 extensions:
+            X509v3 Subject Key Identifier: 
+                E3:C0:16:59:B9:7C:51:FE:BC:CA:A9:F2:1D:44:DB:2F:BB:D5:14:6D
+            X509v3 Authority Key Identifier: 
+                7C:2C:7C:14:B4:27:60:63:BF:2E:D4:EC:D2:2E:12:80:22:12:6A:BE
+            X509v3 Basic Constraints: critical
+                CA:TRUE, pathlen:0
+            X509v3 Key Usage: critical
+                Certificate Sign, CRL Sign
+            X509v3 Certificate Policies: 
+                Policy: X509v3 Any Policy
+                  CPS: https://www.skidsolutions.eu/repository/CPS
+            X509v3 CRL Distribution Points: 
+                Full Name:
+                  URI:http://host.docker.internal:8080/crl/community-rootg1e.crl
+
+            Authority Information Access: 
+                CA Issuers - URI:http://host.docker.internal:8080/certs/community-rootg1e.crt
+                OCSP - URI:http://host.docker.internal:8081/community-rootg1e
+    Signature Algorithm: ecdsa-with-SHA512
+    Signature Value:
+        30:81:87:02:42:01:fa:d1:ab:32:8c:2d:8d:ca:f2:71:da:0b:
+        49:fb:53:f5:05:b1:22:1a:64:24:57:ac:68:54:2f:4a:63:ab:
+        a3:a0:18:12:4c:06:2e:2b:32:53:cb:5e:d0:7b:7d:ce:3a:26:
+        11:93:52:2e:9b:49:4d:cb:eb:0c:a2:df:59:0c:98:57:d3:02:
+        41:65:f3:a0:e2:c5:b6:9e:49:95:80:00:c4:c7:c8:10:a7:01:
+        e7:24:c5:64:45:9b:85:f8:ce:75:9b:7f:c6:42:d5:d2:7c:24:
+        01:1d:bd:4e:a9:8b:e4:dc:75:6a:c2:90:2b:f8:46:cb:ba:a6:
+        11:dc:4c:7e:c2:86:0d:52:9d:c2:7a:9a
+
+-----BEGIN CERTIFICATE-----
+MIID9TCCA1egAwIBAgICEAQwCgYIKoZIzj0EAwQwfzELMAkGA1UEBhMCRUUxIjAg
+BgNVBAoMGUVFIGVJRCBDb21tdW5pdHkgVGVzdCBQS0kxFzAVBgNVBGEMDk5UUkVF
+LTAwMDAwMDAwMTMwMQYDVQQDDCpDT01NVU5JVFkgVEVTVCBvZiBTSyBJRCBTb2x1
+dGlvbnMgUk9PVCBHMUUwHhcNMjYxMTMwMTUzOTE2WhcNNDExMTI2MTUzOTE2WjCB
+gjELMAkGA1UEBhMCRUUxIjAgBgNVBAoMGUVFIGVJRCBDb21tdW5pdHkgVGVzdCBQ
+S0kxFzAVBgNVBGEMDk5UUkVFLTAwMDAwMDAwMTYwNAYDVQQDDC1DT01NVU5JVFkg
+VEVTVCBvZiBTSyBJRCBTb2x1dGlvbnMgRUlELVEgMjAyMUUwdjAQBgcqhkjOPQIB
+BgUrgQQAIgNiAARAYaPfgvk7RL6Agr6C0/rwsKT8hSTd2Hal/D+94PVL8TVc1j1o
+kMcvgfOolOO/uZRluWclWlVcHi50ldUdqjndoKxRSPqw/Wirkzsnbf66cUMwCKYG
+/KeL/fvFwfLOGACjggGgMIIBnDAdBgNVHQ4EFgQU48AWWbl8Uf68yqnyHUTbL7vV
+FG0wHwYDVR0jBBgwFoAUfCx8FLQnYGO/LtTs0i4SgCISar4wEgYDVR0TAQH/BAgw
+BgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwTAYDVR0gBEUwQzBBBgRVHSAAMDkwNwYI
+KwYBBQUHAgEWK2h0dHBzOi8vd3d3LnNraWRzb2x1dGlvbnMuZXUvcmVwb3NpdG9y
+eS9DUFMwSwYDVR0fBEQwQjBAoD6gPIY6aHR0cDovL2hvc3QuZG9ja2VyLmludGVy
+bmFsOjgwODAvY3JsL2NvbW11bml0eS1yb290ZzFlLmNybDCBmgYIKwYBBQUHAQEE
+gY0wgYowSAYIKwYBBQUHMAKGPGh0dHA6Ly9ob3N0LmRvY2tlci5pbnRlcm5hbDo4
+MDgwL2NlcnRzL2NvbW11bml0eS1yb290ZzFlLmNydDA+BggrBgEFBQcwAYYyaHR0
+cDovL2hvc3QuZG9ja2VyLmludGVybmFsOjgwODEvY29tbXVuaXR5LXJvb3RnMWUw
+CgYIKoZIzj0EAwQDgYsAMIGHAkIB+tGrMowtjcrycdoLSftT9QWxIhpkJFesaFQv
+SmOro6AYEkwGLisyU8te0Ht9zjomEZNSLptJTcvrDKLfWQyYV9MCQWXzoOLFtp5J
+lYAAxMfIEKcB5yTFZEWbhfjOdZt/xkLV0nwkAR29TqmL5Nx1asKQK/hGy7qmEdxM
+fsKGDVKdwnqa
+-----END CERTIFICATE-----
