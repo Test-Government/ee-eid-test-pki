@@ -1,6 +1,7 @@
 # OpenSSL config for a CA's delegated OCSP responder certificate (RFC 6960 §4.2.2.2).
-# Rendered per CA by gen-ocsp-signer.sh; signed by that CA via
-# `openssl ca -extfile <this> -extensions ext_ocsp_signer`.
+# Rendered per CA by gen-ocsp-signer.sh, which makes the request from [ req ] and has that CA
+# sign it with `openssl x509 -req -set_serial <random> -extfile <this> -extensions
+# ext_ocsp_signer`: outside the CA's database, so no index entry and no counter serial.
 # Tokens @LIKE_THIS@ are substituted by pki/lib/common.sh render_template.
 
 # "<CA CN> OCSP RESPONDER YYYYMM" can exceed RFC 5280's 64-char ub-common-name for the
@@ -29,7 +30,8 @@ organizationIdentifier = @ORG_ORGID@
 CN                     = @SIGNER_CN@
 
 # id-kp-OCSPSigning is what authorises the delegation; id-pkix-ocsp-nocheck tells clients
-# not to ask for the responder certificate's own status (it is short-lived instead).
+# not to ask for the responder certificate's own status. Nothing can revoke it: it is valid
+# for OCSP_SIGNER_DAYS (365 by default) and replaced OCSP_SIGNER_RENEW_DAYS before that ends.
 [ ext_ocsp_signer ]
 subjectKeyIdentifier   = hash
 authorityKeyIdentifier = keyid:always

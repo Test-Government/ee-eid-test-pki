@@ -17,6 +17,14 @@ FLAGS_CRL="$RUN_DIR/flags/crl"     # <ca> or 'disabled' file -> that CRL 503s
 OCSPD="$RUN_DIR/ocspd"             # responder <id>.pid / <id>.port / <id>.reload
 mkdir -p "$FLAGS_OCSP" "$FLAGS_CRL" "$OCSPD"
 
+# Who signs OCSP responses (see the responders below). Checked before anything is generated
+# or started: a value that is neither mode stops the container with the PKI as it was.
+OCSP_SIGNER="${OCSP_SIGNER:-ca}"
+case "$OCSP_SIGNER" in
+  ca|delegated) ;;
+  *) echo "[entrypoint] ERROR: OCSP_SIGNER must be 'ca' or 'delegated', not '$OCSP_SIGNER'" >&2; exit 1 ;;
+esac
+
 # Regenerate the PKI if it is missing (e.g. an empty volume was mounted) or if
 # REGENERATE=1 is set. Baked material is used as-is otherwise, so CA certs stay
 # stable across restarts (truststores in consuming projects keep working).
@@ -75,12 +83,6 @@ start_responder() {  # start_responder <id> <port>
   echo "[entrypoint] WARN: OCSP responder '$id' could not start on :$port" >&2
   return 1
 }
-
-OCSP_SIGNER="${OCSP_SIGNER:-ca}"
-case "$OCSP_SIGNER" in
-  ca|delegated) ;;
-  *) echo "[entrypoint] ERROR: OCSP_SIGNER must be 'ca' or 'delegated', not '$OCSP_SIGNER'" >&2; exit 1 ;;
-esac
 
 ocsp_locations=""
 port=9001

@@ -71,10 +71,16 @@ jobs:
           docker run -d --name eidpki-delegated -e OCSP_SIGNER=delegated \
             -p 18080:8080 -p 18081:8081 -p 18082:8082 \
             ee-eid-test-pki:ci
+          ready=0
           for i in $(seq 1 30); do
-            curl -fsS http://localhost:18080/trust/community-roots.pem >/dev/null 2>&1 && break
+            if curl -fsS http://localhost:18080/trust/community-roots.pem >/dev/null 2>&1; then
+              echo "ready after ${i}s"; ready=1; break
+            fi
             sleep 1
           done
+          if [ "$ready" != 1 ]; then
+            echo "container did not become ready"; docker logs eidpki-delegated; exit 1
+          fi
           docker cp eidpki-delegated:/pki/out ./pki-out-delegated
           SMOKE_OCSP_SIGNER=delegated bash docker/smoke-test.sh ./pki-out-delegated \
             http://localhost:18080 http://localhost:18081 http://localhost:18082
