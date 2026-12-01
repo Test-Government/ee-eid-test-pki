@@ -65,6 +65,21 @@ jobs:
           docker cp eidpki:/pki/out ./pki-out
           bash docker/smoke-test.sh ./pki-out
 
+      # The toolkit's own checks, run inside the container on what the image baked: the chains
+      # of the ID-card leaves, and the Mobile-ID leaves against the profile verify-mobileid.sh
+      # carries. Either script stops with a non-zero status on a failure.
+      - name: Verify the baked leaves in the container
+        run: |
+          docker exec eidpki bash /pki/scripts/verify-idcard.sh >verify-idcard.txt 2>&1 \
+            || { cat verify-idcard.txt; exit 1; }
+          grep '^verify: ' verify-idcard.txt
+          docker exec eidpki bash /pki/scripts/verify-mobileid.sh >verify-mobileid.txt 2>&1 \
+            || { cat verify-mobileid.txt; exit 1; }
+          grep -E '^verify: |(PASS|FAIL): ' verify-mobileid.txt
+          # verify-mobileid.sh exits 0 without checking anything when the sample leaves are
+          # missing: require its last check to have passed.
+          grep -q 'PASS: sign: keyUsage' verify-mobileid.txt
+
       # The same image with delegated responder certificates switched on, on its own ports.
       - name: Smoke test, delegated OCSP responder
         run: |
