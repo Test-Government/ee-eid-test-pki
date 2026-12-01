@@ -413,3 +413,42 @@ It runs [Schemathesis](https://schemathesis.readthedocs.io/) (as a container) â€
 tests that fail on any response-schema / status-code / content-type drift or server error, so
 the spec and code can't silently diverge. (The RFC method-negotiation checks are excluded: the
 CGI returns 404 for unknown method/path rather than 405 + `Allow`, out of scope for a test tool.)
+
+## Upgrading
+
+What changes for a consumer of an image built before the Mobile-ID issuer
+(`community-eidq2021e`) existed. The seven other CA certificates and their keys are the same,
+so a truststore built from `/trust/community-roots.pem` keeps working.
+
+- **An eighth CA.** `/trust/community-cas.pem` has eight certificates and `GET /cas` eight
+  entries. `/trust/community-roots.pem` is unchanged: the new CA is an intermediate under
+  `community-rootg1e`.
+- **Two more baked leaves.** `GET /leaves` lists six where it listed four. The new ones belong
+  to `38001085718`, who already has the two ESTEID2018 leaves: that code now appears under two
+  issuers. A consumer that picked a leaf by personal code alone must also look at `ca` (or
+  `family`).
+- **New endpoints for the new CA:** OCSP at `:8081/community-eidq2021e`,
+  `/crl/community-eidq2021e.crl` and `/certs/community-eidq2021e.crt` on 8080.
+- **A `/pki/out` volume written by an older image does not get the new CA by itself.** The
+  entrypoint generates only when `/pki/out/ca` is missing, so the volume keeps seven CAs:
+  no responder, CRL or bundle entry for `community-eidq2021e`, and issuing under it fails
+  (`500`), although `GET /cas` lists it (that list comes from the image's configuration).
+  Start once with `-e REGENERATE=1`. That adopts the pinned CAs again (same certificates),
+  builds the new one, keeps the leaves you issued and issues the sample leaves again: same
+  keys, new certificates and serial numbers. Not on a volume that holds CAs of your own
+  (`FRESH_CA=1`, or files you mounted): there `REGENERATE=1` writes the pinned set over them,
+  and with `FRESH_CA=1` mints another new set.
+- **A bring-your-own `ca_fixtures` tar made before this change has seven CAs.** The build
+  extracts it over the committed fixtures, so the committed, public `community-eidq2021e`
+  stays beside your CAs: it was signed by the committed `community-rootg1e`, does not chain to
+  your root, and its key is public. Add a Mobile-ID issuer of your own to the set: either mint
+  the whole set anew ([`export-ca-fixtures.sh`](#generating-the-tar-export-ca-fixturessh)),
+  or add one under your root as [`pki/fixtures/README.md`](../pki/fixtures/README.md)
+  describes ("Rotate / add").
+- **Management API, contract 1.1.0.** `community-eidq2021e` is a valid `{ca}`. A `surname` or
+  `given` over 128 characters, or an `email` over 254, is answered `400`. A Smart-ID identity
+  whose `SURNAME,GIVENNAME` is longer than 64 characters is issued; it used to fail with
+  `500`. A `{ca}` path segment with characters outside `A-Z a-z 0-9 . _ -` is answered `404`.
+
+OCSP signing is unchanged unless asked for: the responders sign with the CA key, and
+`OCSP_SIGNER=delegated` is opt-in ([OCSP responder certificates](#ocsp-responder-certificates)).
