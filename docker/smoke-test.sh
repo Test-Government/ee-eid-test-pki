@@ -169,6 +169,24 @@ lu2="$(crl_last_update)"
   && ok "back-to-back status changes -> distinct CRL lastUpdate ($lu1 / $lu2)" \
   || bad "back-to-back status changes -> distinct CRL lastUpdate ($lu1 / $lu2)"
 
+echo "=== Management API: what it refuses ==="
+# A name over the 128 characters the spec allows is a bad request, not a failed issue (500).
+LONG="$(printf 'A%.0s' $(seq 1 129))"
+[ "$(code -X POST "$L" -d "{\"code\":\"$TC\",\"surname\":\"$LONG\",\"given\":\"MARI\",\"type\":\"auth\"}")" = 400 ] \
+  && ok "POST issue, surname of 129 characters -> 400" || bad "POST issue, surname of 129 characters -> 400"
+[ "$(code -X POST "$L" -d "{\"code\":\"$TC\",\"surname\":\"KASK\",\"given\":\"$LONG\",\"type\":\"auth\"}")" = 400 ] \
+  && ok "POST issue, given name of 129 characters -> 400" || bad "POST issue, given name of 129 characters -> 400"
+# A CA path segment that is not an id (here "ä", percent-encoded) is no CA: 404, and nothing is
+# switched. Taken for "no CA given", this request would turn every CA's CRL off.
+[ "$(code -X PUT "$API/cas/%C3%A4/crl" -d '{"enabled":false}')" = 404 ] \
+  && ok "PUT /cas/<not an id>/crl -> 404" || bad "PUT /cas/<not an id>/crl -> 404"
+if [ "$(code "$HTTP/crl/$CA.crl")" = 200 ]; then
+  ok "CRLs still served after it"
+else
+  bad "CRLs still served after it"
+  curl -fsS -X PUT "$API/crl" -d '{"enabled":true}' >/dev/null 2>&1   # do not fail the checks below for it
+fi
+
 echo "=== Management API: Mobile-ID issuer, the way the Mobile-ID mock calls it ==="
 # Fetch the PKCS#12 first (404: no such leaf yet), have both leaves issued in one call,
 # fetch again. Country in the query, JSON asked for, PKCS#12 password "test".
