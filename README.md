@@ -6,7 +6,9 @@ CRLs, OCSP and trust bundles, and exposes a small management API to issue / fetc
 revocation-endpoint outages.
 
 > **Test only.** The CA keys are non-secret and committed to the repo on purpose, to give a
-> stable shared trust anchor across rebuilds.
+> stable shared trust anchor across rebuilds. The management API on port 8082 has **no
+> authentication**: whoever can reach it can issue certificates under these CAs, download
+> their private keys (`.p12`) and revoke them. Expose it on a trusted network only.
 
 ## Status
 
@@ -132,8 +134,16 @@ pki/scripts/verify-mobileid.sh # chain-verify + profile checks + decode (read-on
 - **`pki/`** — the generation toolkit: data-driven OpenSSL scripts, the CA registry, templates, and committed pinned
   fixtures. See [pki/README.md](pki/README.md).
 - **`docker/`** — container packaging & init (`entrypoint.sh`, `smoke-test.sh`).
-- **`management/`** — the management console served on :8082 (for now API only, UI planned). See
-  [management/README.md](management/README.md).
+- **`management/`** — what the container serves on :8082: the management API, its OpenAPI spec and a Swagger UI at
+  `/docs` (an admin UI is planned). See [management/README.md](management/README.md).
 - **`docs/`** — [`docker.md`](docs/docker.md) (running & consuming the image),
   [`real-world-pki.md`](docs/real-world-pki.md) (AI composed real world reference for basis), and [
   `ROADMAP.md`](docs/ROADMAP.md) (planned work).
+
+## Licence, contributing, security
+
+- **Licence:** MIT, see [`LICENSE`](LICENSE).
+- **Contributing:** [CONTRIBUTING.md](https://github.com/Test-Government/.github/blob/main/CONTRIBUTING.md) of the
+  Test-Government organisation.
+- **Security:** [SECURITY.md](https://github.com/Test-Government/.github/blob/main/SECURITY.md); report a
+  vulnerability with "Report a vulnerability" on this repository's Security tab.
