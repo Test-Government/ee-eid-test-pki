@@ -23,7 +23,9 @@
 #   PUT  /cas/{ca}/leaves/{code}/{type}/status  {status,reason?}   set OCSP status good|revoked|unknown
 #   GET  /cas/{ca}/revocations                          list revoked entries
 #   Leaf endpoints (issue / .crt / .p12 / status) accept ?country=<CC> (default EE) — the
-#   ETSI PNO<CC>- serialNumber prefix + subject C. Smart-ID spans EE/LV/LT/BE.
+#   ETSI PNO<CC>- serialNumber prefix + subject C. Any two uppercase letters are taken, under
+#   every issuer: the real services' countries (Smart-ID EE/LV/LT/BE, Mobile-ID EE/LT, the
+#   ID-card EE) are not enforced.
 #
 # NB: intentionally does NOT `set -e` / source common.sh — a CGI must always emit
 # headers, so errors are handled explicitly. gen-*.sh run as subprocesses (their
@@ -388,7 +390,8 @@ ee-eid-test-pki management API   (append ?format=json or send Accept: applicatio
   GET  /cas/{ca}/leaves/{code}/{type}.crt | .p12 [?password]
   PUT  /cas/{ca}/leaves/{code}/{type}/status  {status:good|revoked|unknown, reason?}
   GET  /cas/{ca}/revocations
-  (issue / .crt / .p12 / status take ?country=<CC>, default EE — the PNO<CC>- prefix)
+  (issue / .crt / .p12 / status take ?country=<CC>, default EE — the PNO<CC>- prefix and
+   subject C; any two uppercase letters, under every issuer)
 EOF
 }
 

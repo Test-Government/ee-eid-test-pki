@@ -349,8 +349,9 @@ disabled comes from those endpoints on 8080/8081, not this API). JSON errors are
 | `GET /cas/{ca}/revocations` | — | list revoked entries (cert serial, personal code, time, reason) |
 
 Leaf endpoints (issue / `.crt` / `.p12` / status) take an optional **`?country=<CC>`** (default
-`EE`) — the ETSI `PNO<CC>-` serialNumber prefix + subject `C`. Smart-ID spans EE/LV/LT/BE,
-Mobile-ID EE/LT.
+`EE`) — the ETSI `PNO<CC>-` serialNumber prefix + subject `C`. Any two uppercase letters are
+taken, under every issuer: the countries of the real services (Smart-ID EE/LV/LT/BE, Mobile-ID
+EE/LT, the ID-card EE) are not enforced.
 
 Examples (from a test suite / another container on the same network):
 
