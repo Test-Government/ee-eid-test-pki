@@ -25,6 +25,7 @@ public (`.gitignore` re-includes them) — never reuse for anything real.
 | `community-rootg1e` | COMMUNITY TEST of SK ID Solutions ROOT G1E | root (shared) | EC P-521 / SHA512 | — |
 | `community-eidq2024e` | COMMUNITY TEST of SK ID Solutions EID-Q 2024E | intermediate | EC P-384 / SHA384 | Smart-ID qualified leaves (RSA-6144) |
 | `community-eidnq2021e` | COMMUNITY TEST of SK ID Solutions EID-NQ 2021E | intermediate | EC P-384 / SHA384 | Smart-ID non-qualified leaves (RSA-6144) |
+| `community-eidq2021e` | COMMUNITY TEST of SK ID Solutions EID-Q 2021E | intermediate | EC P-384 / SHA384 | Mobile-ID leaves (EC P-256, signed SHA256) |
 
 Only the active ECC chain is reproduced; the real SK RSA backup root (`ROOT G1R` + `*R` issuers)
 is omitted — see [`docs/real-world-pki.md`](../../docs/real-world-pki.md) §2 / §6 item 1.
@@ -33,4 +34,13 @@ is omitted — see [`docs/real-world-pki.md`](../../docs/real-world-pki.md) §2 
 
 - Full rotation (all CAs): `pin-cas.sh` → commit `pki/fixtures/`.
 - One family only (no rotation): `pin-cas.sh <ca-id>…` (include the chain's root).
+- A new issuer under a root that stays pinned: do **not** list the root (that mints a new one).
+  Build the root into the output directory first — `gen-ca.sh <root-id>` adopts the pin — set its
+  `out/ca/<root-id>/db/serial` past the serial numbers its pinned issuers hold, then
+  `pin-cas.sh <issuer-id>`. A new output directory starts the counter at `1000` and knows
+  nothing of the pinned issuers, so without this step the new one gets a serial that is taken:
+  under `community-rootg1e` the pinned issuers hold `1002` (`community-eidq2024e`), `1003`
+  (`community-eidnq2021e`) and `1004` (`community-eidq2021e`), and each ID-card root's one
+  issuer holds `1002`. (The file is hexadecimal; the next free value under
+  `community-rootg1e` is `1005`.)
 - Throwaway fresh set: build with `FRESH_CA=1`.

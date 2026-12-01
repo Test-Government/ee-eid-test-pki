@@ -4,6 +4,17 @@
 # Profile per docs §3.3: RSA key, custom auth EKU, SAN = DirectoryName(account no),
 # NO qcStatements on auth; qcStatements on the QUALIFIED sign cert only.
 
+# The API takes a surname and a given name of up to 128 characters each, and the CN joins
+# them: lift OpenSSL's 64-character limit on commonName so such a name issues instead of
+# failing (the ID-card template does the same).
+openssl_conf = openssl_init
+
+[ openssl_init ]
+stbl_section = string_table
+
+[ string_table ]
+commonName = min:1,max:32768
+
 [ req ]
 default_bits       = 2048
 distinguished_name = req_dn

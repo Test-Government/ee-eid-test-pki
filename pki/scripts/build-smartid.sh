@@ -13,8 +13,9 @@ SCRIPTS="$PKI_DIR/scripts"
 ROOT="community-rootg1e"
 INTERS=(community-eidq2024e community-eidnq2021e)
 
-# Root is shared with Mobile-ID; gen-ca adopts the pinned fixture (or keeps an
-# existing key), so building it here is idempotent.
+# Root is shared with Mobile-ID. gen-ca adopts the pinned fixture, so building it here
+# is idempotent; with FRESH_CA=1 it mints a new root, which is why build-mobileid.sh
+# (run after this script by build-all.sh) keeps the root it finds.
 bash "$SCRIPTS/gen-ca.sh"  "$ROOT"
 bash "$SCRIPTS/gen-crl.sh" "$ROOT"
 for inter in "${INTERS[@]}"; do

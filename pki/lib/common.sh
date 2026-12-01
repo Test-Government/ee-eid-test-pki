@@ -68,6 +68,9 @@ load_ca() {
   LEAF_POLICY_ETSI_FIRST=""
   LEAF_VALIDITY_DAYS="1826"
   SMARTID_QUALIFIED=""; LEAF_AUTH_EKU_OID=""; LEAF_SID_POLICY_OID=""   # smartid family
+  LEAF_DIGEST=""              # digest leaves are signed with; empty = the CA's own CA_DIGEST
+  LEAF_VALIDITY_SECONDS=""    # exact notAfter - notBefore; empty = LEAF_VALIDITY_DAYS whole days
+  LEAF_SERIAL_BYTES=""        # random certificate serial of this many bytes; empty = the CA's counter
   # shellcheck source=/dev/null
   source "$f"
   CA_HOME="ca/$CA_ID"
@@ -79,9 +82,11 @@ fixture_exists() {
 }
 
 # sample_identity <issuing-ca-id> -> "<code>\t<surname>\t<given>"
-# The synthetic person build-idcard.sh issues under each issuing CA. Single source
-# of truth shared by build-idcard.sh and verify-idcard.sh. (docker/smoke-test.sh runs
-# without this toolkit, so it keeps its own copy of just the codes — keep in sync.)
+# The synthetic person the build-<family>.sh scripts issue under each issuing CA. Single
+# source of truth shared by the build-*.sh and verify-*.sh scripts. (docker/smoke-test.sh
+# runs without this toolkit, so it keeps its own copy of just the codes — keep in sync.)
+# The Mobile-ID issuer (community-eidq2021e) takes the default person, the one who holds
+# the ESTEID2018 card.
 sample_identity() {
   case "$1" in
     community-esteid2025) printf '38910239121\tMÖLDER\tHUGO MARTIN' ;;
@@ -130,6 +135,13 @@ gen_key() {
 }
 
 cd_out() { mkdir -p "$PKI_OUT"; cd "$PKI_OUT"; }
+
+# asn1_time <epoch-seconds> : print that instant as YYYYMMDDHHMMSSZ (UTC), the form
+# `openssl ca -startdate/-enddate` takes. GNU and BusyBox date read "@<seconds>";
+# BSD date takes -r instead.
+asn1_time() {
+  date -u -d "@$1" +%Y%m%d%H%M%SZ 2>/dev/null || date -u -r "$1" +%Y%m%d%H%M%SZ
+}
 
 # annotate_cert <cert-file> : rewrite a single-cert PEM file as a human-readable
 # text dump FOLLOWED BY the PEM block. OpenSSL/consumers ignore text before the

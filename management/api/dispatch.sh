@@ -23,7 +23,9 @@
 #   PUT  /cas/{ca}/leaves/{code}/{type}/status  {status,reason?}   set OCSP status good|revoked|unknown
 #   GET  /cas/{ca}/revocations                          list revoked entries
 #   Leaf endpoints (issue / .crt / .p12 / status) accept ?country=<CC> (default EE) — the
-#   ETSI PNO<CC>- serialNumber prefix + subject C. Smart-ID spans EE/LV/LT/BE.
+#   ETSI PNO<CC>- serialNumber prefix + subject C. Any two uppercase letters are taken, under
+#   every issuer: the real services' countries (Smart-ID EE/LV/LT/BE, Mobile-ID EE/LT, the
+#   ID-card EE) are not enforced.
 #
 # NB: intentionally does NOT `set -e` / source common.sh — a CGI must always emit
 # headers, so errors are handled explicitly. gen-*.sh run as subprocesses (their
@@ -260,6 +262,9 @@ do_issue() {  # do_issue <ca>  (POST {code,surname,given,type,email?}, ?country=
   body_ok || { bad "invalid JSON body"; return; }
   printf '%s' "$BODY" | jq -e '((.code|type)=="string") and ((.surname|type)=="string") and ((.given|type)=="string") and ((.type|type)=="string") and ((.email==null) or ((.email|type)=="string"))' >/dev/null 2>&1 \
     || { bad "code, surname, given, type must be strings"; return; }
+  # Lengths in characters, as the spec states them (jq counts code points; bash here counts bytes).
+  printf '%s' "$BODY" | jq -e '((.surname|length)<=128) and ((.given|length)<=128) and ((.email // ""|length)<=254)' >/dev/null 2>&1 \
+    || { bad "surname and given take at most 128 characters, email at most 254"; return; }
   code="$(body_field code)"; surname="$(clean_text "$(body_field surname)")"   # code validated raw by valid_code (sane would hide a bad value)
   given="$(clean_text "$(body_field given)")"; type="$(body_field type)"; email="$(clean_text "$(body_field email)")"
   [ -n "$surname" ] && [ -n "$given" ] || { bad "body needs code, surname, given, type"; return; }
@@ -385,13 +390,21 @@ ee-eid-test-pki management API   (append ?format=json or send Accept: applicatio
   GET  /cas/{ca}/leaves/{code}/{type}.crt | .p12 [?password]
   PUT  /cas/{ca}/leaves/{code}/{type}/status  {status:good|revoked|unknown, reason?}
   GET  /cas/{ca}/revocations
-  (issue / .crt / .p12 / status take ?country=<CC>, default EE — the PNO<CC>- prefix)
+  (issue / .crt / .p12 / status take ?country=<CC>, default EE — the PNO<CC>- prefix and
+   subject C; any two uppercase letters, under every issuer)
 EOF
 }
 
 # --- routing ----------------------------------------------------------------
 # seg[0]=cas seg[1]=<ca> seg[2]=leaves seg[3]=<code> seg[4]=<type>[.ext] seg[5]=status
 route_notfound() { notfound "no route: $method $path"; }
+
+# A CA segment that is not a plain id is no CA. Without this, sane() would strip it, and a
+# segment it strips to nothing (control or non-ASCII characters) would reach the handlers as
+# "no CA given": PUT /cas/<such a segment>/crl would switch every CA's CRL.
+case "$path" in
+  "/cas/"*) [[ "${seg[1]:-}" =~ ^[A-Za-z0-9._-]+$ ]] || { notfound "unknown ca"; exit 0; } ;;
+esac
 
 case "$method" in
   GET)

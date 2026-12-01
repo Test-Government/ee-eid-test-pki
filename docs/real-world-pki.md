@@ -192,19 +192,29 @@ ESTEID2018, where the doc-type policy comes first (verified against real Idemia/
 ### 3.2 Mobile-ID — natural person — [C]
 Source: *SK Certificate, CRL & OCSP Profile for Mobile-ID* v2.3 (2025-02-18). Current
 issuer: **`EID-Q 2021E`** (ECC chain) since 2024-08-12; legacy `EID-SK 2016` (RSA chain).
+Where the table says **DEMO**, the value is read from certificates SK's DEMO service issues
+under `TEST of SK ID Solutions EID-Q 2021E` (auth and sign, EC key) and takes precedence over
+the profile document; our `mobileid` leaves reproduce it.
 
 | Field | AUTH cert | SIGN cert |
 |---|---|---|
 | **keyUsage** (critical) | `digitalSignature` | `nonRepudiation` |
 | **extendedKeyUsage** | **absent** | **absent** |
 | **leaf key** | `RSA 2048` **or** `NIST P-256` (RSA on EID-SK 2016; P-256 on EID-Q 2021E) | same |
-| **CA signature** | `SHA256WithRSA` or `SHA256ECDSA` | same |
-| **certificatePolicies** | `1.3.6.1.4.1.10015.18.1` + **NCP+ `0.4.0.2042.1.2`**; CPS `https://www.skidsolutions.eu/resources/certification-practice-statement/` | `1.3.6.1.4.1.10015.18.1` + **QCP-n-qSCD `0.4.0.194112.1.2`** |
+| **CA signature** | `SHA256WithRSA` or `SHA256ECDSA` — **DEMO**: `ecdsa-with-SHA256` (`1.2.840.10045.4.3.2`) from the P-384 issuer, i.e. not the issuer's own SHA384 | same |
+| **certificatePolicies** | **NCP+ `0.4.0.2042.1.2`** + `1.3.6.1.4.1.10015.18.1` with CPS `https://www.skidsolutions.eu/resources/certification-practice-statement/` — **DEMO** order: the ETSI policy first | **QCP-n-qSCD `0.4.0.194112.1.2`** + `1.3.6.1.4.1.10015.18.1` with the same CPS — ETSI policy first |
 | **qcStatements** | **none** (removed in v2.1) | `QcCompliance`, `QcSSCD`, `QcType=esign(1)`, `QcPDS` → `…/conditions-for-use-of-certificates/` |
 | **subjectAltName** | **not used** | not used |
 | **AIA** | OCSP `http://aia.sk.ee/eidq2021e`, caIssuers `http://c.sk.ee/EID_Q_2021E.der.crt` (legacy: `/eid2016`, `EID-SK_2016.der.crt`) | same |
 | **CRL DP** | `http://c.sk.ee/eid-q_2021e.crl` (no CRL for legacy EID-SK 2016 — OCSP only) | same |
-| **validity** | **1826 days (5 y)** | same |
+| **validity** | profile: **1826 days (5 y)** — **DEMO**: `notAfter − notBefore` = **158 111 999 s**, 1830 days less one second; both dates `UTCTime` | same |
+| **serial number** | **DEMO**: 16 bytes, random | same |
+| **subject DN** | **DEMO** order: `C`, `CN`, `surname`, `givenName`, `serialNumber`; `CN` = `GIVENNAME,SURNAME` (§4.1) | same |
+| **extension order** | **DEMO**: basicConstraints (`CA:FALSE`, encoded as an empty sequence), authorityKeyIdentifier (keyid only), authorityInfoAccess (caIssuers, then OCSP), certificatePolicies, cRLDistributionPoints, subjectKeyIdentifier, keyUsage; only keyUsage is critical | same, with qcStatements between certificatePolicies and cRLDistributionPoints |
+
+The same DEMO issuer also issues leaves with an **RSA-2048** key; their CN is
+`SURNAME,GIVENNAME,<number>`, the rest of the profile as above. Not reproduced: our Mobile-ID
+leaves are EC P-256 only.
 
 ### 3.3 Smart-ID — natural person — [C]
 Source: *SK Certificate & OCSP Profile for Smart-ID* v4.8 (2025-04-30). Qualified issuer
@@ -249,9 +259,11 @@ qualified (**QSCD**) and a non-qualified (**Basic**, LoA substantial) product.
     Sources: [SK-CPR-ESTEID2018 v1.3 §2.1](https://www.skidsolutions.eu/upload/files/SK-CPR-ESTEID2018-EN-v1_3_20220217.pdf),
     [Zetes Certificate Profiles v1.3, 2026-05-20, subscriber Subject DN](https://repository.eidpki.ee/static/documents/CertificateProfiles-20260520.pdf).
     Our leaf template lifts OpenSSL's 64-char CN limit to match.
-  - **Mobile-ID**: comma-separated name; profile example `MINDAUGAS,BUTKUS` — ⚠ ordering
-    (given,surname vs surname,given) differs from ID-card in the docs; **verify against a
-    real cert** before fixing our template.
+  - **Mobile-ID**: `GIVENNAME,SURNAME` (no space, no personal code) — the reverse of the
+    ID-card and Smart-ID order; profile example `MINDAUGAS,BUTKUS`. Verified against DEMO
+    certificates under `TEST of EID-Q 2021E` with an EC key, Estonian and Lithuanian (§3.2).
+    The subject's RDN order differs too: `C`, `CN`, `surname`, `givenName`, `serialNumber`
+    (ID-card and Smart-ID as we issue them: `C`, `serialNumber`, `givenName`, `surname`, `CN`).
   - **Smart-ID**: `SURNAME,GIVENNAME` (no space) **only** since 2022-05-17 (serialNumber dropped from CN; verified against a real DEMO cert).
 - **No `organizationName`/`OU`** on natural-person leaves (dropped from Mobile-ID 2019-06-05).
 
@@ -379,7 +391,8 @@ What "close to reality" means concretely, and the deltas from the prototype:
    `keyUsage = nonRepudiation`, no EKU, QCP-n-qSCD policy, full `qcStatements`.
 4. **Per-means leaf keys, sig alg & EKU (exact):** ID-card = EC **P-384**, CA signs
    `ecdsa-SHA384`, EKU `clientAuth,emailProtection` (**non-critical** for ESTEID2025);
-   Mobile-ID = EC **P-256** (under the EID-Q 2021E ECC chain), **no EKU**, no SAN;
+   Mobile-ID = EC **P-256** (under the EID-Q 2021E ECC chain), CA signs `ecdsa-SHA256`,
+   **no EKU**, no SAN;
    Smart-ID = **RSA-6144**, custom auth EKU `…62306.5.7.0`, SAN=DirectoryName(account no).
 5. **Parameterize the DN** (goal requirement): template `serialNumber=PNOEE-<code>`,
    `GN`, `SN`, `CN` from inputs instead of the hardcoded JÕEORG cnf.
@@ -393,7 +406,9 @@ What "close to reality" means concretely, and the deltas from the prototype:
    for the ID-card; `aia.sk.ee/<ca>` + `c.sk.ee/<ca>.der.crt`/`.crl` for MID/SID.
 
 ### Open questions to resolve before/while building
-- **Mobile-ID CN ordering** (given,surname vs surname,given) — verify against a real cert.
+- **Subject RDN order and extension order of ID-card and Smart-ID leaves** — ours follow the
+  CA config's order, not a real certificate's; Mobile-ID is the one family checked field by
+  field (§3.2).
 - **`@eesti.ee` SAN** — include on ID-card auth certs or use a generic owner email?
 - **ESTEID2025 policy-arc per-type numbering** — confirm `…51361.2.1.<type>` against a real
   `Test ESTEID2025` leaf (docs were slightly inconsistent).

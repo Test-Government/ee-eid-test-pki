@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Issue one natural-person leaf certificate (authentication OR signature). The leaf
 # profile (subject DN, key, policies, SAN, qcStatements) is chosen by the issuing
-# CA's family: idcard (docs §3.1/§3.1b) or smartid (§3.3).
+# CA's family: idcard (docs §3.1/§3.1b), mobileid (§3.2) or smartid (§3.3).
 #   gen-leaf.sh <issuer-ca-id> <personal-code> <surname> <given-name> <auth|sign> [arg6]
-#   arg6: idcard  -> email          (default <code>@eesti.ee)
-#         smartid -> account number (default PNO<CC>-<code>-MOCK-<Q|NQ>)
+#   arg6: idcard   -> email          (default <code>@eesti.ee)
+#         smartid  -> account number (default PNO<CC>-<code>-MOCK-<Q|NQ>)
+#         mobileid -> ignored
 # Country: subject C and the serialNumber PNO<CC>- prefix both come from PERSON_C
 # (default EE). Smart-ID spans EE/LV/LT/BE — set e.g. PERSON_C=LT for a Lithuanian
-# identity. ID-card and Mobile-ID are Estonian, so leave PERSON_C=EE.
+# identity; Mobile-ID is issued in EE and LT. The ID-card is Estonian, so leave PERSON_C=EE.
 # Example:
 #   gen-leaf.sh community-esteid2025 38910239121 MÖLDER "HUGO MARTIN" auth
+#   gen-leaf.sh community-eidq2021e 38001085718 JÕEORG JAAK-KRISTJAN sign
 #   PERSON_C=LT gen-leaf.sh community-eidq2024e 40504049999 KAZLAUSKAS JONAS auth
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -42,8 +44,9 @@ cdp_line=""
 [ "$LEAF_HAS_CDP" = "yes" ] && cdp_line="crlDistributionPoints  = URI:$CA_CRL_URL"
 
 # Family-specific leaf profile: subject DN, SAN, policies and qcStatements differ
-# between ID-card (docs §3.1/§3.1b) and Smart-ID (§3.3). Each family owns its own
-# leaf-<family>.cnf.tmpl, selected by the issuing CA's CA_FAMILY.
+# between ID-card (docs §3.1/§3.1b), Mobile-ID (§3.2) and Smart-ID (§3.3). Each family
+# owns its own leaf-<family>.cnf.tmpl, selected by the issuing CA's CA_FAMILY.
+ca_opts=()   # extra `openssl ca` options a family needs
 case "$CA_FAMILY" in
   idcard)
     email="${6:-${code}@eesti.ee}"
@@ -124,17 +127,71 @@ case "$CA_FAMILY" in
       "LEAF_QC_PDS_URL=$LEAF_QC_PDS_URL" \
       "ISSUER_CAISSUER_URL=$CA_CAISSUER_URL" \
       "ISSUER_OCSP_URL=$CA_OCSP_URL" ;;
+  mobileid)
+    cn="$given,$surname"                           # CN = GIVENNAME,SURNAME (no space, no code) — §4.1
+    # CPS qualifier on the SK Mobile-ID policy.
+    cps_line=""
+    [ -n "$LEAF_CPS_URL" ] && cps_line="CPS.1            = $LEAF_CPS_URL"
+    # Real Mobile-ID subjects run C, CN, surname, givenName, serialNumber. `openssl ca`
+    # would reorder them to the CA's policy section; -preserveDN keeps the order of the
+    # request, which is the template's.
+    ca_opts+=(-preserveDN)
+    # Real Mobile-ID leaves carry the authority key identifier BEFORE the subject key
+    # identifier. OpenSSL (3.2 and later) evaluates a section's subjectKeyIdentifier in the
+    # place of an authorityKeyIdentifier that precedes it, swapping the two. The template
+    # therefore gives the subject key identifier by OID and value, which OpenSSL leaves where
+    # it stands: SHA-1 of the public key's bit string (RFC 5280 4.2.1.2 method 1), the same
+    # value `subjectKeyIdentifier = hash` yields. For an uncompressed EC point the bit string
+    # is the tail of the SubjectPublicKeyInfo: 65 bytes on P-256.
+    [ "$LEAF_KEY_ALG" = "ec" ] && [ "$LEAF_KEY_PARAM" = "prime256v1" ] \
+      || die "mobileid: the subject key identifier is computed for EC P-256 keys only (issuer '$issuer' has $LEAF_KEY_ALG $LEAF_KEY_PARAM)"
+    ski_hex="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 65 | openssl dgst -sha1 -r | cut -c1-40)"
+    [ "${#ski_hex}" = 40 ] || die "mobileid: could not compute the subject key identifier"
+    render_template "$TEMPLATE_DIR/leaf-mobileid.cnf.tmpl" "$cnf" \
+      "SKI_HEX=$ski_hex" \
+      "P_C=$PERSON_C" \
+      "P_CN=$cn" \
+      "P_SURNAME=$surname" \
+      "P_GIVENNAME=$given" \
+      "P_SERIALNUMBER=$serialnr" \
+      "CDP_LINE=$cdp_line" \
+      "LEAF_POLICY_OID=$LEAF_POLICY_OID" \
+      "CPS_LINE=$cps_line" \
+      "LEAF_QC_PDS_URL=$LEAF_QC_PDS_URL" \
+      "ISSUER_CAISSUER_URL=$CA_CAISSUER_URL" \
+      "ISSUER_OCSP_URL=$CA_OCSP_URL" ;;
   *) die "unknown CA_FAMILY '$CA_FAMILY' for issuer '$issuer' (no leaf-$CA_FAMILY.cnf.tmpl)" ;;
 esac
 
+# Validity: whole days, or — when the issuer sets LEAF_VALIDITY_SECONDS — an exact
+# notBefore/notAfter pair that many seconds apart.
+if [ -n "$LEAF_VALIDITY_SECONDS" ]; then
+  now="$(date -u +%s)"
+  not_before="$(asn1_time "$now")"
+  not_after="$(asn1_time "$((now + LEAF_VALIDITY_SECONDS))")"
+  validity_opts=(-startdate "$not_before" -enddate "$not_after")
+else
+  validity_opts=(-days "$LEAF_VALIDITY_DAYS")
+fi
+
 log "creating $type CSR for $cn (issuer $CA_ID)"
 openssl req -new -config "$cnf" -key "$key" -out "$csr"
+
+# Certificate serial: the CA's counter (db/serial), or — when the issuer sets
+# LEAF_SERIAL_BYTES — a random positive number of exactly that many bytes, handed to
+# `openssl ca` through the same file (its -rand_serial is fixed at 20 bytes). The first
+# byte is forced into 0x40–0x7F so the number is positive and never shorter.
+if [ -n "$LEAF_SERIAL_BYTES" ]; then
+  rnd="$(openssl rand -hex "$LEAF_SERIAL_BYTES" | tr 'a-f' 'A-F')"
+  printf '%02X%s\n' "$(( (16#${rnd:0:2} & 0x3F) | 0x40 ))" "${rnd:2}" >"$CA_HOME/db/serial"
+fi
 
 log "signing $type leaf"
 openssl ca -batch \
   -config "$CA_HOME/ca.cnf" \
   -extfile "$cnf" -extensions "ext_$type" \
-  -md "$CA_DIGEST" -days "$LEAF_VALIDITY_DAYS" -notext \
+  "${ca_opts[@]}" \
+  -md "${LEAF_DIGEST:-$CA_DIGEST}" "${validity_opts[@]}" -notext \
   -in "$csr" -out "$crt"
 annotate_cert "$crt"
 

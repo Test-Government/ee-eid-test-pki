@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ee-eid-test-pki management API
-  version: "1.0.0"
+  version: "1.1.0"
   description: >
     Test-only management API for the Estonian eID test PKI: issue / fetch / revoke
     natural-person leaves, set a leaf's OCSP status (good / revoked / unknown), and
@@ -258,7 +258,7 @@ components:
       schema:
         type: string
         enum: [community-eegovca2018, community-esteid2018, community-eegovca2025, community-esteid2025,
-               community-rootg1e, community-eidq2024e, community-eidnq2021e]
+               community-rootg1e, community-eidq2024e, community-eidnq2021e, community-eidq2021e]
     IssuingCa:
       name: ca
       in: path
@@ -266,7 +266,8 @@ components:
       description: Issuing (intermediate) CA id — leaves live under these
       schema:
         type: string
-        enum: [community-esteid2018, community-esteid2025, community-eidq2024e, community-eidnq2021e]
+        enum: [community-esteid2018, community-esteid2025, community-eidq2024e, community-eidnq2021e,
+               community-eidq2021e]
     Code:
       name: code
       in: path
@@ -387,10 +388,10 @@ components:
       required: [code, surname, given, type]
       properties:
         code: { type: string, pattern: "^[0-9]{11}$" }
-        surname: { type: string, minLength: 1 }
-        given: { type: string, minLength: 1 }
+        surname: { type: string, minLength: 1, maxLength: 128 }
+        given: { type: string, minLength: 1, maxLength: 128 }
         type: { type: string, enum: [auth, sign, both] }
-        email: { type: string, nullable: true }
+        email: { type: string, nullable: true, maxLength: 254 }
     IssueResult:
       type: object
       required: [issued]

@@ -15,8 +15,12 @@ API="${4:-http://localhost:8082}"
 cd "$OUT"
 
 CAS=(community-eegovca2025 community-esteid2025 community-eegovca2018 community-esteid2018 \
-     community-rootg1e community-eidq2024e community-eidnq2021e)
-ISSUERS=("community-esteid2025" "community-esteid2018")   # issuing CAs with baked leaves (Smart-ID leaves are opt-in, SMARTID_SAMPLE=1)
+     community-rootg1e community-eidq2024e community-eidnq2021e community-eidq2021e)
+# Baked sample identities, one "<family> <issuing CA> <personal code>" each (Smart-ID leaves
+# are opt-in, SMARTID_SAMPLE=1). The codes mirror sample_identity in pki/lib/common.sh;
+# kept as a copy here since smoke-test runs without the toolkit.
+SAMPLES=("idcard community-esteid2025 38910239121" "idcard community-esteid2018 38001085718" \
+         "mobileid community-eidq2021e 38001085718")
 
 pass=0; fail=0
 ok()  { echo "  PASS: $1"; pass=$((pass+1)); }
@@ -40,12 +44,10 @@ for ca in "${CAS[@]}"; do
   fi
 done
 
-echo "=== OCSP: every idcard leaf ==="
-# ID-card family only (leaves/idcard/...). Sample codes mirror build-idcard.sh /
-# sample_identity in common.sh; kept as a copy here since smoke-test runs without the toolkit.
-for inter in "${ISSUERS[@]}"; do
-  case "$inter" in community-esteid2025) code=38910239121;; *) code=38001085718;; esac
-  L="leaves/idcard/$inter/PNOEE-$code"
+echo "=== OCSP: every baked leaf ==="
+for sample in "${SAMPLES[@]}"; do
+  read -r family inter code <<<"$sample"
+  L="leaves/$family/$inter/PNOEE-$code"
   for t in auth sign; do
     out="$(openssl ocsp -issuer "ca/$inter/$inter.crt" \
              -cert "$L/PNOEE-$code-$t.crt" \
@@ -166,6 +168,48 @@ lu2="$(crl_last_update)"
 [ -n "$lu1" ] && [ -n "$lu2" ] && [ "$lu1" != "$lu2" ] \
   && ok "back-to-back status changes -> distinct CRL lastUpdate ($lu1 / $lu2)" \
   || bad "back-to-back status changes -> distinct CRL lastUpdate ($lu1 / $lu2)"
+
+echo "=== Management API: what it refuses ==="
+# A name over the 128 characters the spec allows is a bad request, not a failed issue (500).
+LONG="$(printf 'A%.0s' $(seq 1 129))"
+[ "$(code -X POST "$L" -d "{\"code\":\"$TC\",\"surname\":\"$LONG\",\"given\":\"MARI\",\"type\":\"auth\"}")" = 400 ] \
+  && ok "POST issue, surname of 129 characters -> 400" || bad "POST issue, surname of 129 characters -> 400"
+[ "$(code -X POST "$L" -d "{\"code\":\"$TC\",\"surname\":\"KASK\",\"given\":\"$LONG\",\"type\":\"auth\"}")" = 400 ] \
+  && ok "POST issue, given name of 129 characters -> 400" || bad "POST issue, given name of 129 characters -> 400"
+# A CA path segment that is not an id (here "ä", percent-encoded) is no CA: 404, and nothing is
+# switched. Taken for "no CA given", this request would turn every CA's CRL off.
+[ "$(code -X PUT "$API/cas/%C3%A4/crl" -d '{"enabled":false}')" = 404 ] \
+  && ok "PUT /cas/<not an id>/crl -> 404" || bad "PUT /cas/<not an id>/crl -> 404"
+if [ "$(code "$HTTP/crl/$CA.crl")" = 200 ]; then
+  ok "CRLs still served after it"
+else
+  bad "CRLs still served after it"
+  curl -fsS -X PUT "$API/crl" -d '{"enabled":true}' >/dev/null 2>&1   # do not fail the checks below for it
+fi
+
+echo "=== Management API: Mobile-ID issuer, the way the Mobile-ID mock calls it ==="
+# Fetch the PKCS#12 first (404: no such leaf yet), have both leaves issued in one call,
+# fetch again. Country in the query, JSON asked for, PKCS#12 password "test".
+MCA=community-eidq2021e; ML="$API/cas/$MCA/leaves"
+[ "$(code "$ML/$TC/auth.p12?password=test&country=EE")" = 404 ] \
+  && ok "GET Mobile-ID .p12 before issue -> 404" || bad "GET Mobile-ID .p12 before issue -> 404"
+[ "$(code -X POST -H 'Content-Type: application/json' -H 'Accept: application/json' "$ML?country=EE" \
+       -d "{\"code\":\"$TC\",\"surname\":\"KASK\",\"given\":\"MARI\",\"type\":\"both\"}")" = 201 ] \
+  && ok "POST issue Mobile-ID (both) -> 201" || bad "POST issue Mobile-ID (both) -> 201"
+for t in auth sign; do
+  if curl -fsS "$ML/$TC/$t.p12?password=test&country=EE" -o "/tmp/mid-$t.p12" 2>/dev/null \
+     && openssl pkcs12 -in "/tmp/mid-$t.p12" -nokeys -clcerts -passin pass:test 2>/dev/null \
+          | openssl x509 -noout -text >"/tmp/mid-$t.txt" 2>/dev/null; then
+    ok "GET Mobile-ID $t .p12"
+  else bad "GET Mobile-ID $t .p12"; fi
+  grep -q "Signature Algorithm: ecdsa-with-SHA256" "/tmp/mid-$t.txt" 2>/dev/null \
+    && grep -q "ASN1 OID: prime256v1" "/tmp/mid-$t.txt" 2>/dev/null \
+    && ok "Mobile-ID $t leaf: EC P-256, signed ecdsa-with-SHA256" \
+    || bad "Mobile-ID $t leaf: EC P-256, signed ecdsa-with-SHA256"
+done
+openssl pkcs12 -in /tmp/mid-sign.p12 -nocerts -nodes -passin pass:test >/tmp/mid-sign.key.pem 2>/dev/null
+grep -q "PRIVATE KEY" /tmp/mid-sign.key.pem 2>/dev/null \
+  && ok "Mobile-ID sign .p12 carries the private key" || bad "Mobile-ID sign .p12 carries the private key"
 
 echo
 echo "RESULT: $pass passed, $fail failed"
