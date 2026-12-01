@@ -36,7 +36,11 @@ is omitted — see [`docs/real-world-pki.md`](../../docs/real-world-pki.md) §2 
 - One family only (no rotation): `pin-cas.sh <ca-id>…` (include the chain's root).
 - A new issuer under a root that stays pinned: do **not** list the root (that mints a new one).
   Build the root into the output directory first — `gen-ca.sh <root-id>` adopts the pin — set its
-  `out/ca/<root-id>/db/serial` past the serial numbers its pinned issuers hold (a new output
-  directory starts at `1000`, which the image gives to the root's OCSP responder certificate),
-  then `pin-cas.sh <issuer-id>`.
+  `out/ca/<root-id>/db/serial` past the serial numbers its pinned issuers hold, then
+  `pin-cas.sh <issuer-id>`. A new output directory starts the counter at `1000` and knows
+  nothing of the pinned issuers, so without this step the new one gets a serial that is taken:
+  under `community-rootg1e` the pinned issuers hold `1002` (`community-eidq2024e`), `1003`
+  (`community-eidnq2021e`) and `1004` (`community-eidq2021e`), and each ID-card root's one
+  issuer holds `1002`. (The file is hexadecimal; the next free value under
+  `community-rootg1e` is `1005`.)
 - Throwaway fresh set: build with `FRESH_CA=1`.
