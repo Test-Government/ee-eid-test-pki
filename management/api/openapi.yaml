@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ee-eid-test-pki management API
-  version: "1.0.0"
+  version: "1.1.0"
   description: >
     Test-only management API for the Estonian eID test PKI: issue / fetch / revoke
     natural-person leaves, set a leaf's OCSP status (good / revoked / unknown), and
