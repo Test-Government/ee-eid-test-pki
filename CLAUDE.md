@@ -10,10 +10,13 @@ Estonian systems. Covers three eID means: ID-card, Mobile-ID, Smart-ID. Licensed
 
 ## Read these first
 
-- **`docs/real-world-pki.md`** — the fidelity spec. Source-verified map of the *real*
-  Estonian eID PKI (CA hierarchies, exact cert profiles, keyUsage/EKU/policy OIDs,
-  qcStatements, DN structure, endpoints) plus, in §6, the concrete rebuild targets and
-  locked decisions. Treat §2–§4 as ground truth when writing configs.
+- **`docs/real-world-pki.md`** — the fidelity spec: a map of the *real* Estonian eID PKI (CA
+  hierarchies, cert profiles, keyUsage/EKU/policy OIDs, qcStatements, DN structure,
+  endpoints) plus, in §6, the concrete rebuild targets and locked decisions. It is
+  **AI-generated and not thoroughly verified**, as its own banner says: start from §2–§4 when
+  writing configs, but check any value you rely on against a live or demo certificate or the
+  operators' documentation, and mind its **[C]** / **[U]** confidence marks. The values §3.2
+  marks **DEMO** were read from certificates SK's DEMO service issues.
 - **`pki/README.md`** — how the generation toolkit is laid out and used.
 
 ## Key facts that drive the design
