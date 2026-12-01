@@ -20,6 +20,12 @@ the authoritative build order and cert-profile details live in
   account number, qcStatements on qualified-sign only; SK OIDs kept real (§4.2). Default image
   ships the CAs; sample leaves are opt-in (`SMARTID_SAMPLE=1` — RSA-6144 keygen is slow).
   Verified against §3.3.
+- **Delegated OCSP responder certificates** — with `OCSP_SIGNER=delegated` each responder
+  signs with a per-CA certificate (EKU `id-kp-OCSPSigning`, `id-pkix-ocsp-nocheck`,
+  CN `<CA> OCSP RESPONDER YYYYMM`) instead of the CA key; issued when a responder starts,
+  renewed before expiry, never pinned
+  ([`docs/docker.md`](docker.md#ocsp-responder-certificates)). The default stays the CA key.
+  Not reproduced: the real responders' monthly rotation and `ArchiveCutoff`.
 
 ## Planned — eID means
 
@@ -29,13 +35,6 @@ chain B's `ROOT G1E` (already built for Smart-ID); adds the `EID-Q 2021E` issuer
 `mobileid` leaf profile. See [`docs/real-world-pki.md §3.2`](real-world-pki.md) for the profile.
 
 ## Planned — infrastructure & fidelity
-
-### Delegated OCSP responder certificates
-Today each OCSP responder signs responses **directly with its CA key**
-([`docker/entrypoint.sh`](../docker/entrypoint.sh)). The real Estonian eID responders use
-**delegated** responder certs to keep the CA key off the online responder. Plan: issue a
-per-CA OCSP signer certificate (EKU `id-kp-OCSPSigning` + the `id-pkix-ocsp-nocheck`
-extension) and have the responder sign with it. Fidelity + realistic key-handling improvement.
 
 ### LDAP certificate directory
 Reproduce the real EE eID directories (`esteid.ldap.sk.ee`, `ldap.eidpki.ee`,

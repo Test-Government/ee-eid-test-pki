@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Smoke-test a running eid-test-pki container's HTTP + CRL + OCSP + API endpoints.
 #   smoke-test.sh <out-dir> [http-base] [ocsp-base] [api-base]
+#   SMOKE_OCSP_SIGNER=delegated  the container runs with OCSP_SIGNER=delegated (default: ca)
 # <out-dir> is a copy of the container's /pki/out (docker cp eidpki:/pki/out <dir>),
 # needed because OCSP/verify require the container's own CA + leaf certs.
 # The management-API section mutates container state (issues + revokes a leaf),
@@ -49,13 +50,69 @@ for inter in "${ISSUERS[@]}"; do
     out="$(openssl ocsp -issuer "ca/$inter/$inter.crt" \
              -cert "$L/PNOEE-$code-$t.crt" \
              -url "$OCSP/$inter" -CAfile trust/community-cas.pem -no_nonce 2>&1)"
-    if echo "$out" | grep -q ": good"; then
-      ok "OCSP $inter $t -> good"
+    if echo "$out" | grep -q ": good" && echo "$out" | grep -q "Response verify OK"; then
+      ok "OCSP $inter $t -> good, response verified"
     else
       bad "OCSP $inter $t"; echo "$out" | sed 's/^/      /'
     fi
   done
 done
+
+echo "=== OCSP: who signs, every CA ==="
+# Every responder is asked about a serial it does not know: the answer ("unknown") is signed
+# like any other, must verify against the trust bundle, and its Responder Id names the signer.
+# By default that is the CA itself.
+# With OCSP_SIGNER=delegated in the container it is the CA's delegated responder certificate,
+# "<CA> OCSP RESPONDER YYYYMM", which must be on disk with EKU OCSP Signing and ocsp-nocheck.
+for ca in "${CAS[@]}"; do
+  resp="$(openssl ocsp -issuer "ca/$ca/$ca.crt" -serial 1 \
+            -url "$OCSP/$ca" -CAfile trust/community-cas.pem -no_nonce -resp_text 2>&1)"
+  rid="$(echo "$resp" | grep -m1 "Responder Id:")"
+  if ! echo "$resp" | grep -q "OCSP Response Status: successful" || [ -z "$rid" ]; then
+    bad "OCSP $ca answers a signed response"; echo "$resp" | head -5 | sed 's/^/      /'
+    continue
+  fi
+  if echo "$resp" | grep -q "Response verify OK"; then
+    ok "OCSP $ca response verified"
+  else
+    bad "OCSP $ca response verified"; echo "$resp" | grep -i "verif\|error" | head -5 | sed 's/^/      /'
+  fi
+  if [ "${SMOKE_OCSP_SIGNER:-ca}" != "delegated" ]; then
+    if echo "$rid" | grep -q "OCSP RESPONDER"; then
+      bad "OCSP $ca signed with the CA key"; echo "      $rid"
+    else
+      ok "OCSP $ca signed with the CA key"
+    fi
+  else
+    signer="ca/$ca/ocsp/$ca-ocsp.crt"
+    ext="$(openssl x509 -in "$signer" -noout -text 2>&1)"
+    if echo "$rid" | grep -q "OCSP RESPONDER [0-9]\{6\}" \
+       && echo "$ext" | grep -q "OCSP Signing" && echo "$ext" | grep -q "OCSP No Check"; then
+      ok "OCSP $ca signed by a delegated responder certificate"
+    else
+      bad "OCSP $ca signed by a delegated responder certificate"; echo "      $rid"
+    fi
+  fi
+done
+
+echo "=== What the image bakes, the same in both OCSP modes ==="
+# The baked ID-card leaves are the first two certificates of their issuing CA: serials 1000
+# (auth) and 1001 (sign). A responder certificate must not take a serial of the CA's counter.
+for inter in community-esteid2025 community-esteid2018; do
+  case "$inter" in community-esteid2025) code=38910239121;; *) code=38001085718;; esac
+  for pair in "auth 1000" "sign 1001"; do
+    read -r t want <<<"$pair"
+    got="$(openssl x509 -in "leaves/idcard/$inter/PNOEE-$code/PNOEE-$code-$t.crt" -noout -serial 2>&1)"
+    [ "$got" = "serial=$want" ] && ok "$inter baked $t leaf has serial $want" \
+      || bad "$inter baked $t leaf has serial $want (got: $got)"
+  done
+done
+# Responder certificates exist only where delegated signing was asked for.
+if [ "${SMOKE_OCSP_SIGNER:-ca}" != "delegated" ]; then
+  found="$(find ca -path '*/ocsp/*-ocsp.crt' 2>/dev/null | head -3)"
+  [ -z "$found" ] && ok "no delegated responder certificates in the default mode" \
+    || bad "no delegated responder certificates in the default mode (found: $found)"
+fi
 
 echo "=== Management API (:8082) ==="
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
