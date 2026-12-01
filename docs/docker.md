@@ -289,7 +289,7 @@ the log says so: a `WARN` line, and `(signer: CA key)` on the responder's start 
 |---|---|---|
 | `OCSP_SIGNER` | `ca` | `ca` = sign with the CA key and certificate (responder == issuer); `delegated` = sign with the CA's delegated responder certificate. Any other value stops the container |
 | `OCSP_SIGNER_DAYS` | `365` | validity of a newly issued responder certificate |
-| `OCSP_SIGNER_RENEW_DAYS` | `30` | re-issue when fewer days are left |
+| `OCSP_SIGNER_RENEW_DAYS` | `30` | re-issue when fewer days are left. Keep it below `OCSP_SIGNER_DAYS`: at or above it every certificate is due for renewal the moment it is issued, so each responder gets a new one on every start and restart (after each issued leaf and status change) and all responders restart hourly |
 | `OCSP_SIGNER_KEY_ALG` / `OCSP_SIGNER_KEY_PARAM` | `ec` / `prime256v1` | responder key |
 
 ## Logging (CRL & OCSP requests)
