@@ -15,6 +15,28 @@ clash with a client's real Estonian CA files: `community-eegovca2025`,
 `community-rootg1e`, `community-eidq2024e`, `community-eidnq2021e` (Smart-ID),
 `community-eidq2021e` (Mobile-ID, under the same `community-rootg1e`).
 
+## Published image and tags
+
+`.github/workflows/ci.yml` publishes the image to **`ghcr.io/test-government/ee-eid-test-pki`**
+for `linux/amd64` and `linux/arm64`, once its test job has passed, from every push to `main`
+(and from a manual run of the workflow). A pull request publishes nothing.
+
+- **`sha-<short>`** — the image built from one commit; `<short>` is the first seven characters
+  of the commit id. It is not moved afterwards.
+- **`latest`** — moved to the newest commit of `main` by every push there.
+
+There are no version tags: the workflow would add `<version>` for a `v<version>` git tag, and
+the repository has none. So pin the `sha-` tag together with the digest; the tag says which
+commit, the digest is what gets pulled:
+
+```
+ghcr.io/test-government/ee-eid-test-pki:sha-<short>@sha256:<digest>
+```
+
+`docker buildx imagetools inspect ghcr.io/test-government/ee-eid-test-pki:sha-<short>` prints
+the digest. [Upgrading](#upgrading) lists what a newer image changes for a consumer of an
+older one.
+
 ## Build & run standalone
 
 ```bash
@@ -95,6 +117,53 @@ relying party follows the **intermediate's** revocation URLs:
 | CA certs carry the configured URL, fresh isolated CAs | add `--build-arg FRESH_CA=1` (or `-e FRESH_CA=1 -e REGENERATE=1`) — new trust anchor |
 | CA certs carry the configured URL, keep a shared anchor | rebuild with the URL + `FRESH_CA=1`, then re-pin (`pki/scripts/pin-cas.sh`) and commit `pki/fixtures/` |
 | Bring your own CA certs (already have the right URLs) | replace `pki/fixtures/ca/<id>/` or mount into `/pki/out` (see *Pinned CA identity* below) |
+
+## Environment variables
+
+Every variable the Dockerfile, the entrypoint, the toolkit and the management API read.
+**Build** = `docker build --build-arg`; **run** = `docker run -e` (or `environment:` in
+compose). A variable that is not a build argument cannot be given to `docker build`: the
+Dockerfile passes only the arguments it declares.
+
+| Variable | Default | Set at | Effect |
+|---|---|---|---|
+| `PKI_HTTP_BASE` | `http://host.docker.internal:8080` | build, run | base of the caIssuers and CRL URLs in issued certificates. A build value is also the container's default. At run time the baked sample leaves take it only with `REGENERATE=1` — see [above](#endpoint-urls-baked-into-certs) |
+| `PKI_OCSP_BASE` | `http://host.docker.internal:8081` | build, run | base of the OCSP URLs, as `PKI_HTTP_BASE` |
+| `FRESH_CA` | unset | build, run | `1` = mint a new CA set instead of adopting the pinned one. It acts when the PKI is generated: at build, or at start with `REGENERATE=1` or an empty `/pki/out` |
+| `REGENERATE` | `0` | run | `1` = run `build-all.sh` at every start: the CAs are adopted again (or minted, with `FRESH_CA=1`), the sample leaves are issued again (same keys, new certificates and serial numbers; the earlier ones stay valid in the CA's index), CRLs and trust bundles are rewritten. Leaves issued otherwise are kept. Without it the PKI is generated at start only when `/pki/out/ca` is missing (an empty volume) |
+| `SMARTID_SAMPLE` | `0` | run | `1` = the generation also issues the two Smart-ID sample identities (RSA-6144, slow). Not a build argument, so it needs `REGENERATE=1` or an empty `/pki/out` |
+| `SMARTID_KEY_BITS` | `6144` | run | RSA key size of Smart-ID leaves, read whenever one is issued; `2048` for speed. Not a build argument |
+| `PERSON_C` | `EE` | per command | country of a leaf: subject `C` and the `PNO<CC>-` prefix. For `gen-leaf.sh` / `gen-p12.sh` (`docker exec -e PERSON_C=LT …`); the management API sets it from `?country=` |
+| `P12_LEGACY` | `0` | per command, run | `1` = `gen-p12.sh` writes the PKCS#12 with RC2/3DES — see [Export a PKCS#12](#export-a-pkcs12-p12) |
+| `OCSP_SIGNER` | `ca` | run | `ca` or `delegated`; any other value stops the container before anything is generated — see [OCSP responder certificates](#ocsp-responder-certificates) |
+| `OCSP_SIGNER_DAYS`, `OCSP_SIGNER_RENEW_DAYS`, `OCSP_SIGNER_KEY_ALG`, `OCSP_SIGNER_KEY_PARAM` | `365`, `30`, `ec`, `prime256v1` | run | the delegated responder certificates, same section |
+| `ORG_C`, `ORG_O`, `ORG_ORGID` | `EE`, `EE eID Community Test PKI`, `NTREE-00000000` | run | subject of CAs that are minted (`FRESH_CA=1`) and of delegated responder certificates. The pinned CA certificates keep theirs. Not build arguments |
+| `PKI_OUT` | `/pki/out` | set by the image | where the generated PKI lives. Mount a volume there instead of changing it: the baked PKI is at that path |
+| `PKI_DIR`, `PKI_RUN` | `/pki`, `/run/pki` | — | read by the management API only; the entrypoint uses these paths as they are, so leave both unset |
+| `ALPINE_IMAGE`, `NGINX_IMAGE` | `alpine:3.21`, `nginx:1.27-alpine` | build | base images, e.g. from a registry mirror |
+| `APK_MIRROR` | unset | build | replaces `https://dl-cdn.alpinelinux.org/alpine` for `apk` |
+| `SWAGGER_UI_VERSION` | `5.17.14` | build | the `swagger-ui-dist` release fetched into the image for `/docs` |
+
+`docker/smoke-test.sh` runs on the host and reads `SMOKE_OCSP_SIGNER` (`ca` by default): set
+it to `delegated` against a container started with `OCSP_SIGNER=delegated`.
+
+## Baked sample identities
+
+The default image carries three identities, an authentication and a signature certificate each
+(six leaves). Smart-ID identities are generated only with `SMARTID_SAMPLE=1`.
+
+| Family | Issuing CA | Personal code | Surname | Given name | In the default image |
+|---|---|---|---|---|---|
+| ID-card | `community-esteid2025` | `38910239121` | `MÖLDER` | `HUGO MARTIN` | yes |
+| ID-card | `community-esteid2018` | `38001085718` | `JÕEORG` | `JAAK-KRISTJAN` | yes |
+| Mobile-ID | `community-eidq2021e` | `38001085718` | `JÕEORG` | `JAAK-KRISTJAN` | yes |
+| Smart-ID | `community-eidq2024e`, `community-eidnq2021e` | `40404040009` | `SMITH` | `MARY ÄNN` | no (`SMARTID_SAMPLE=1`) |
+
+All are Estonian (`PNOEE-<code>`). The Mobile-ID identity is the person who holds the
+ESTEID2018 card, so that personal code appears under two issuers. Files:
+`/pki/out/leaves/<family>/<ca>/PNOEE-<code>/PNOEE-<code>-{auth,sign}.crt` with the keys in
+`private/` beside them (`<family>` is `idcard`, `mobileid` or `smartid`); over the management
+API, `GET /cas/<ca>/leaves/<code>/{auth,sign}.crt` or `.p12`.
 
 ## Use from another project's docker compose
 
@@ -235,6 +304,47 @@ the pinned root):
 docker exec <container> pki/scripts/gen-leaf.sh community-esteid2025 38910239121 MÖLDER "HUGO MARTIN" auth
 docker exec <container> pki/scripts/gen-leaf.sh community-esteid2025 38910239121 MÖLDER "HUGO MARTIN" sign
 ```
+
+A leaf issued with the script is not known to the running OCSP responder, which read the CA's
+index when it started: it answers `unknown` for that leaf until the responder is restarted.
+The management API queues that restart itself when it issues.
+
+### Mobile-ID
+
+The issuer is `community-eidq2021e`. With the script, in the container:
+
+```bash
+docker exec <container> pki/scripts/gen-leaf.sh community-eidq2021e 38910239121 MÖLDER "HUGO MARTIN" auth
+docker exec <container> pki/scripts/gen-leaf.sh community-eidq2021e 38910239121 MÖLDER "HUGO MARTIN" sign
+```
+
+Over the [management API](#management-api-port-8082): both leaves in one call, then the
+signature certificate with its key and chain as PKCS#12:
+
+```bash
+API=http://eid-test-pki:8082
+curl -X POST "$API/cas/community-eidq2021e/leaves" \
+     -d '{"code":"38910239121","surname":"MÖLDER","given":"HUGO MARTIN","type":"both"}'
+curl -o mid-sign.p12 "$API/cas/community-eidq2021e/leaves/38910239121/sign.p12?password=test"
+```
+
+What it does and does not do:
+
+- The subject is `C`, `CN=<GIVEN>,<SURNAME>`, `surname`, `givenName`, `serialNumber=PNO<CC>-<code>`;
+  the key is EC P-256, the certificate signed ecdsa-with-SHA256, valid 1830 days less one
+  second, with a random 16-byte serial number. There is no EKU and no SAN.
+- **`email` is ignored** (the API's field and the script's sixth argument): a Mobile-ID
+  certificate has no place for it.
+- The certificate carries no phone number. Which phone number an identity answers to is the
+  business of whatever stands in for the Mobile-ID service, not of this PKI.
+- The private key is generated in the container and handed out in the `.p12`, to anyone who
+  can reach the API.
+- Issuing an identity that exists keeps its key and writes a new certificate over the file;
+  the earlier certificate stays valid in the CA's index.
+- `?country=` (the script: `PERSON_C`) takes any two uppercase letters. The sample identity
+  and `verify-mobileid.sh` are Estonian; no other country is checked by a test.
+
+### Persisting
 
 Mount a volume at `/pki/out` to persist generated material across restarts. On an empty
 volume the entrypoint regenerates on first start — by default it re-adopts the **pinned**
@@ -381,10 +491,13 @@ curl -H "Accept: application/json" "$API/cas"
 curl "$API/leaves?ca=$CA&format=json"
 ```
 
-JSON `GET /leaves` returns, per leaf: `ca`, `code`, `serialNumber` (`PNOEE-…`), `surname`,
-`givenName`, `type`, `certSerial`, `notAfter`, `status` (`good`/`revoked`, plus `revokedAt`
-/ `revocationReason` when revoked), and `download` URLs — enough to render an identity table
-without scraping text or decoding certs client-side.
+JSON `GET /leaves` returns, per leaf: `ca`, `family` (`idcard`/`mobileid`/`smartid`),
+`country`, `code`, `serialNumber` (`PNO<country>-<code>`), `surname`, `givenName`, `type`,
+`certSerial`, `notAfter`, `status` (`good`/`revoked`, plus `revokedAt` / `revocationReason`
+when revoked), and `download` URLs — enough to render an identity table without scraping text
+or decoding certs client-side. A personal code alone does not name a leaf: the same code can
+exist under several issuers (the baked `38001085718` does) and countries, so select by `ca`
+as well.
 
 **OCSP status** (`PUT …/status`) drives the responder via the CA index: `good` = valid,
 `revoked` = revoked (optional `reason`), `unknown` = removed from the index (the responder
