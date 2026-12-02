@@ -18,20 +18,26 @@ clash with a client's real Estonian CA files: `community-eegovca2025`,
 ## Published image and tags
 
 `.github/workflows/ci.yml` publishes the image to **`ghcr.io/test-government/ee-eid-test-pki`**
-for `linux/amd64` and `linux/arm64`, once its test job has passed, from every push to `main`
-(and from a manual run of the workflow). A pull request publishes nothing.
+for `linux/amd64` and `linux/arm64`, once its gate and its test job have passed, from every
+push to `main` and from a `v<version>` git tag. A pull request publishes nothing, the workflow
+cannot be started by hand, and a re-run of a run publishes nothing.
 
-- **`sha-<short>`** — the image built from one commit; `<short>` is the first seven characters
+- **`sha-<short>`**: the image built from one commit; `<short>` is the first seven characters
   of the commit id. It is not moved afterwards.
-- **`latest`** — moved to the newest commit of `main` by every push there.
+- **`<version>`**: the image built from the commit a `v<version>` git tag is on. The
+  repository has no such tag.
+- **No `latest`.** The workflow does not write it. The tag of that name in the registry is
+  the image of commit `2cd8218` and stays there until an owner deletes it.
 
-There are no version tags: the workflow would add `<version>` for a `v<version>` git tag, and
-the repository has none. So pin the `sha-` tag together with the digest; the tag says which
-commit, the digest is what gets pulled:
+So pin the `sha-` tag together with the digest; the tag says which commit, the digest is what
+gets pulled:
 
 ```
 ghcr.io/test-government/ee-eid-test-pki:sha-<short>@sha256:<digest>
 ```
+
+The same run publishes the Helm chart, with that image as its default: see
+[`helm/ee-eid-test-pki`](../helm/ee-eid-test-pki/README.md), "Versions".
 
 `docker buildx imagetools inspect ghcr.io/test-government/ee-eid-test-pki:sha-<short>` prints
 the digest. [Upgrading](#upgrading) lists what a newer image changes for a consumer of an
