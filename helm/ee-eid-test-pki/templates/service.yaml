@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ee-eid-test-pki.fullname" . }}
+  labels:
+    {{- include "ee-eid-test-pki.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    # One Service port per listener, each under its own name: http (CA certificates, CRLs, trust
+    # bundles), ocsp, management.
+    {{- range $name := list "http" "ocsp" "management" }}
+    - name: {{ $name }}
+      port: {{ index $.Values.service.ports $name }}
+      targetPort: {{ $name }}
+      {{- if and (eq $.Values.service.type "NodePort") (index $.Values.service.nodePorts $name) }}
+      nodePort: {{ index $.Values.service.nodePorts $name }}
+      {{- end }}
+      protocol: TCP
+    {{- end }}
+  selector:
+    {{- include "ee-eid-test-pki.selectorLabels" . | nindent 4 }}

@@ -1,0 +1,30 @@
+ee-eid-test-pki runs as {{ include "ee-eid-test-pki.image" . }}
+
+Inside the cluster:
+
+  CA certificates, CRLs, trust bundles  {{ include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "http") }}
+  OCSP, one responder per CA            {{ include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "ocsp") }}/<ca>
+  Management API                        {{ include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "management") }}
+
+Certificates issued from now on name {{ include "ee-eid-test-pki.httpBase" . }} for their issuer's
+certificate and CRL and {{ include "ee-eid-test-pki.ocspBase" . }} for OCSP: whoever validates one has to
+reach those addresses. The pinned CA certificates keep the addresses they were pinned with.
+
+The management API has no authentication: whoever reaches port {{ .Values.service.ports.management }} issues and revokes
+certificates and downloads their private keys. Keep it inside the test environment.
+{{- if not .Values.volumes.out.existingClaim }}
+
+The PKI lives in the pod: a new pod generates it again from the pinned CA set, with the same CA
+certificates and none of the identities issued before. Restart whatever keeps certificates of
+this PKI when its pod was replaced, or keep /pki/out on a claim (volumes.out.existingClaim).
+{{- end }}
+{{- if .Values.tests.enabled }}
+
+Check the installation:
+
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- end }}
+{{- if eq (int .Values.replicaCount) 0 }}
+
+WARNING: replicaCount is 0: no pod runs and the Service answers nobody.
+{{- end }}

@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ee-eid-test-pki.fullname" . }}
+  labels:
+    {{- include "ee-eid-test-pki.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # What the PKI has issued lives in its pod (or in one claim). Two pods behind the Service
+  # would be two PKIs with different certificates, so the old pod goes first.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ee-eid-test-pki.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ee-eid-test-pki.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "ee-eid-test-pki.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      # The namespace's Services must not reach the PKI as environment variables: it reads its
+      # configuration from there.
+      enableServiceLinks: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- include "ee-eid-test-pki.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: ee-eid-test-pki
+          image: {{ include "ee-eid-test-pki.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "ee-eid-test-pki.containerSecurityContext" . | nindent 12 }}
+          env:
+            {{- include "ee-eid-test-pki.env" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: ocsp
+              containerPort: 8081
+              protocol: TCP
+            - name: management
+              containerPort: 8082
+              protocol: TCP
+          {{- if .Values.probes.startup.enabled }}
+          startupProbe:
+            {{- include "ee-eid-test-pki.probe" (dict "root" . "probe" .Values.probes.startup) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.probes.readiness.enabled }}
+          readinessProbe:
+            {{- include "ee-eid-test-pki.probe" (dict "root" . "probe" .Values.probes.readiness) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.probes.liveness.enabled }}
+          livenessProbe:
+            {{- include "ee-eid-test-pki.probe" (dict "root" . "probe" .Values.probes.liveness) | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # The three paths the image writes; the rest of its filesystem is read-only.
+          volumeMounts:
+            - name: out
+              mountPath: /pki/out
+            - name: run
+              mountPath: /run/pki
+            - name: tmp
+              mountPath: /tmp
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: out
+          {{- if .Values.volumes.out.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.volumes.out.existingClaim }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: {{ .Values.volumes.out.sizeLimit }}
+          {{- end }}
+        - name: run
+          emptyDir:
+            sizeLimit: {{ .Values.volumes.run.sizeLimit }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.volumes.tmp.sizeLimit }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

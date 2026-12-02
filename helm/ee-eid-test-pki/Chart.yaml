@@ -1,0 +1,19 @@
+apiVersion: v2
+name: ee-eid-test-pki
+description: >-
+  Kubernetes deployment of ee-eid-test-pki (Test-Government/ee-eid-test-pki), a test PKI for
+  the Estonian eID certificate hierarchies: CA certificates, CRLs, OCSP and a management API
+  that issues test identities. A test tool with no support promise, never for production.
+type: application
+# The PKI has no releases: its image is published per commit of main (sha-<short>). The chart is
+# versioned on its own, and a version that ends in -SNAPSHOT is a checkout, not a publication.
+version: 0.1.0-SNAPSHOT
+kubeVersion: ">=1.25.0-0"
+keywords:
+  - pki
+  - eid
+  - ocsp
+  - test
+home: https://github.com/Test-Government/ee-eid-test-pki
+sources:
+  - https://github.com/Test-Government/ee-eid-test-pki

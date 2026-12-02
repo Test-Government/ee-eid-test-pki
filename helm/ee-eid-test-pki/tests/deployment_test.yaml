@@ -1,0 +1,407 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+release:
+  name: pki
+  namespace: tools
+# A fixed version: the cases test the templates, not the release they are in.
+chart:
+  version: 9.9.9
+set:
+  image.tag: sha-0a1b2c3
+tests:
+  - it: is one Deployment named after the release and the chart
+    asserts:
+      - hasDocuments: {count: 1}
+      - isKind: {of: Deployment}
+      - equal: {path: metadata.name, value: pki-ee-eid-test-pki}
+      - equal: {path: 'metadata.labels["helm.sh/chart"]', value: ee-eid-test-pki-9.9.9}
+
+  - it: takes fullnameOverride as the whole name
+    set:
+      fullnameOverride: eid-test-pki
+    asserts:
+      - equal: {path: metadata.name, value: eid-test-pki}
+
+  - it: takes nameOverride into the name and the selector
+    set:
+      nameOverride: testpki
+    asserts:
+      - equal: {path: metadata.name, value: pki-testpki}
+      - equal: {path: 'spec.selector.matchLabels["app.kubernetes.io/name"]', value: testpki}
+
+  # --- one replica
+
+  - it: runs one pod and replaces it by stopping it first
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.strategy, value: {type: Recreate}}
+
+  - it: can be stopped with zero replicas
+    set:
+      replicaCount: 0
+    asserts:
+      - equal: {path: spec.replicas, value: 0}
+
+  - it: refuses a second replica
+    set:
+      replicaCount: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount.*maximum"
+
+  # --- image
+
+  - it: refuses to render without a tag or a digest
+    set:
+      image.tag: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "image.tag or image.digest is required"
+
+  - it: takes a tag as it is written
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/test-government/ee-eid-test-pki:sha-0a1b2c3
+      - equal: {path: "spec.template.spec.containers[0].imagePullPolicy", value: IfNotPresent}
+      - notExists: {path: spec.template.spec.imagePullSecrets}
+
+  - it: appends a digest to the tag
+    set:
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/test-government/ee-eid-test-pki:sha-0a1b2c3@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+  - it: runs a digest alone
+    set:
+      image.tag: ""
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/test-government/ee-eid-test-pki@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+  - it: refuses the tag latest
+    set:
+      image.tag: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: "image/tag"
+
+  - it: refuses a digest that is none
+    set:
+      image.digest: sha256:abc
+    asserts:
+      - failedTemplate:
+          errorPattern: "image/digest"
+
+  - it: takes a mirror's repository, pull policy and pull secrets
+    set:
+      image.repository: mirror.example.invalid/test-government/ee-eid-test-pki
+      image.pullPolicy: Always
+      image.pullSecrets:
+        - name: pull-secret
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: mirror.example.invalid/test-government/ee-eid-test-pki:sha-0a1b2c3
+      - equal: {path: "spec.template.spec.containers[0].imagePullPolicy", value: Always}
+      - equal: {path: spec.template.spec.imagePullSecrets, value: [{name: pull-secret}]}
+
+  # --- environment
+
+  - it: writes the Service's own addresses into certificates by default
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - {name: PKI_HTTP_BASE, value: "http://pki-ee-eid-test-pki.tools.svc:8080"}
+            - {name: PKI_OCSP_BASE, value: "http://pki-ee-eid-test-pki.tools.svc:8081"}
+            - {name: OCSP_SIGNER, value: "ca"}
+
+  - it: follows the Service's name and ports with those addresses
+    set:
+      fullnameOverride: eid-test-pki
+      service.ports.http: 80
+      service.ports.ocsp: 81
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PKI_HTTP_BASE, value: "http://eid-test-pki.tools.svc:80"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PKI_OCSP_BASE, value: "http://eid-test-pki.tools.svc:81"}
+
+  - it: takes other addresses, without a closing slash
+    set:
+      urls.httpBase: https://pki.example.invalid/
+      urls.ocspBase: https://ocsp.example.invalid
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PKI_HTTP_BASE, value: "https://pki.example.invalid"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PKI_OCSP_BASE, value: "https://ocsp.example.invalid"}
+
+  - it: refuses an address that is no http address
+    set:
+      urls.httpBase: pki.example.invalid
+    asserts:
+      - failedTemplate:
+          errorPattern: "urls/httpBase"
+
+  - it: switches to delegated OCSP responder certificates
+    set:
+      config.OCSP_SIGNER: delegated
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OCSP_SIGNER, value: "delegated"}
+
+  - it: leaves a variable set to null to the image
+    set:
+      config.OCSP_SIGNER: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OCSP_SIGNER}
+          any: true
+
+  - it: refuses an OCSP signer the image does not know
+    set:
+      config.OCSP_SIGNER: both
+    asserts:
+      - failedTemplate:
+          errorPattern: "OCSP_SIGNER"
+
+  - it: refuses a config key it does not know
+    set:
+      config.FRESH_CA: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "FRESH_CA"
+
+  - it: appends extraEnv as written
+    set:
+      extraEnv:
+        - name: FRESH_CA
+          value: "1"
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: FRESH_CA, value: "1"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+
+  - it: refuses an extraEnv entry for a variable the chart sets
+    set:
+      extraEnv:
+        - name: PKI_HTTP_BASE
+          value: http://elsewhere.example.invalid
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraEnv must not set PKI_HTTP_BASE: that variable is set by urls.httpBase"
+
+  - it: refuses an extraEnv entry for a variable of config, set or not
+    set:
+      config.OCSP_SIGNER: null
+      extraEnv:
+        - name: OCSP_SIGNER
+          value: delegated
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraEnv must not set OCSP_SIGNER: that variable is set by config.OCSP_SIGNER"
+
+  - it: refuses an extraEnv entry that moves a path the chart mounts
+    set:
+      extraEnv:
+        - name: PKI_OUT
+          value: /elsewhere
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraEnv must not set PKI_OUT"
+
+  # --- ports and probes
+
+  - it: opens the image's three ports under their names
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - {name: http, containerPort: 8080, protocol: TCP}
+            - {name: ocsp, containerPort: 8081, protocol: TCP}
+            - {name: management, containerPort: 8082, protocol: TCP}
+
+  - it: probes the management API's health address, with a start-up budget of 180 seconds
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet: {path: /health, port: management}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 90
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet: {path: /health, port: management}
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet: {path: /health, port: management}
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+
+  - it: leaves out a probe that is switched off
+    set:
+      probes.startup.enabled: false
+      probes.liveness.enabled: false
+    asserts:
+      - notExists: {path: "spec.template.spec.containers[0].startupProbe"}
+      - notExists: {path: "spec.template.spec.containers[0].livenessProbe"}
+      - exists: {path: "spec.template.spec.containers[0].readinessProbe"}
+
+  # --- security
+
+  - it: meets the restricted profile as the image's own user
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            fsGroup: 101
+            seccompProfile: {type: RuntimeDefault}
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            privileged: false
+            capabilities: {drop: [ALL]}
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+      - equal: {path: spec.template.spec.enableServiceLinks, value: false}
+
+  - it: leaves the ids to the cluster when they are null, and nothing else
+    set:
+      security.runAsUser: null
+      security.runAsGroup: null
+      security.fsGroup: null
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+
+  - it: refuses root
+    set:
+      security.runAsUser: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "runAsUser"
+
+  # --- volumes
+
+  - it: mounts the three paths the image writes as size-limited emptyDirs
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - {name: out, mountPath: /pki/out}
+            - {name: run, mountPath: /run/pki}
+            - {name: tmp, mountPath: /tmp}
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - {name: out, emptyDir: {sizeLimit: 256Mi}}
+            - {name: run, emptyDir: {sizeLimit: 64Mi}}
+            - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+
+  - it: keeps the PKI on an existing claim
+    set:
+      volumes.out.existingClaim: pki-out
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0]
+          value:
+            name: out
+            persistentVolumeClaim: {claimName: pki-out}
+
+  - it: appends extra volumes and mounts
+    set:
+      extraVolumes:
+        - name: extra
+          emptyDir: {}
+      extraVolumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: extra, emptyDir: {}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: extra, mountPath: /extra}
+
+  # --- pass-throughs
+
+  - it: sets no resources, annotations or placement by default
+    asserts:
+      - notExists: {path: "spec.template.spec.containers[0].resources"}
+      - notExists: {path: spec.template.metadata.annotations}
+      - notExists: {path: spec.template.spec.nodeSelector}
+      - notExists: {path: spec.template.spec.tolerations}
+      - notExists: {path: spec.template.spec.affinity}
+      - notExists: {path: spec.template.spec.priorityClassName}
+      - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 30}
+
+  - it: passes resources, annotations, labels and placement through
+    set:
+      resources:
+        limits:
+          memory: 512Mi
+      podAnnotations:
+        example.invalid/note: pki
+      podLabels:
+        example.invalid/tier: test
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+        - key: example.invalid/test
+          operator: Exists
+      priorityClassName: example-priority
+      terminationGracePeriodSeconds: 10
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].resources.limits.memory", value: 512Mi}
+      - equal: {path: 'spec.template.metadata.annotations["example.invalid/note"]', value: pki}
+      - equal: {path: 'spec.template.metadata.labels["example.invalid/tier"]', value: test}
+      - equal: {path: 'spec.template.spec.nodeSelector["kubernetes.io/os"]', value: linux}
+      - equal: {path: "spec.template.spec.tolerations[0].key", value: example.invalid/test}
+      - equal: {path: spec.template.spec.priorityClassName, value: example-priority}
+      - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 10}
+
+  - it: refuses a value the chart does not have
+    set:
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ingress"

@@ -1,0 +1,9 @@
+# chart-testing: `ct lint --config helm/ee-eid-test-pki/ci/ct.yaml --charts helm/ee-eid-test-pki`
+# from the repository root. It lints the chart once per ci/*-values.yaml. Maintainers are not
+# looked up on a code host, and the chart's version is not compared with the target branch.
+target-branch: main
+chart-dirs:
+  - helm
+validate-maintainers: false
+check-version-increment: false
+helm-lint-extra-args: --strict

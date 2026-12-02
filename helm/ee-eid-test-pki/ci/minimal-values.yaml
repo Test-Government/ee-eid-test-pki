@@ -1,0 +1,22 @@
+# Everything that can be switched off or emptied.
+image:
+  tag: ""
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+config:
+  OCSP_SIGNER: null
+replicaCount: 0
+serviceAccount:
+  create: false
+probes:
+  startup:
+    enabled: false
+  readiness:
+    enabled: false
+  liveness:
+    enabled: false
+security:
+  runAsUser: null
+  runAsGroup: null
+  fsGroup: null
+tests:
+  enabled: false

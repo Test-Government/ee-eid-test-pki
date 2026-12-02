@@ -1,0 +1,3 @@
+# The defaults, with the one thing they cannot have: an image.
+image:
+  tag: sha-0a1b2c3

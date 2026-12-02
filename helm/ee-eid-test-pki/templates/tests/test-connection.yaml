@@ -1,0 +1,47 @@
+{{- if .Values.tests.enabled }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ printf "%s-test" (include "ee-eid-test-pki.fullname" . | trunc 58 | trimSuffix "-") }}
+  labels:
+    {{- include "ee-eid-test-pki.testLabels" . | nindent 4 }}
+    {{- with .Values.podLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    helm.sh/hook: test
+    # A failed pod stays for its log until the next run.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "ee-eid-test-pki.serviceAccountName" . }}
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- with .Values.image.pullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- include "ee-eid-test-pki.podSecurityContext" . | nindent 4 }}
+  containers:
+    # The PKI's own image, for its wget, called without a shell: one container per address.
+    # The OCSP port has no address that answers without an OCSP request and is not called.
+    {{- $addresses := dict "trust" (printf "%s/trust/community-roots.pem" (include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "http"))) "health" (printf "%s%s" (include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "management")) .Values.probes.path) }}
+    {{- range $name, $address := $addresses }}
+    - name: {{ $name }}
+      image: {{ include "ee-eid-test-pki.image" $ }}
+      imagePullPolicy: {{ $.Values.image.pullPolicy }}
+      securityContext:
+        {{- include "ee-eid-test-pki.containerSecurityContext" $ | nindent 8 }}
+      command: ["wget"]
+      args: ["-q", "-T", "10", "-O", "/dev/null", {{ $address | quote }}]
+    {{- end }}
+  {{- with .Values.nodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

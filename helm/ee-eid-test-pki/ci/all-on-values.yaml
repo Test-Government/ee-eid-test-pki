@@ -1,0 +1,99 @@
+# Every switch moved and every pass-through filled. Not a deployment profile; the names are
+# placeholders and the figures are there to be rendered, not recommended.
+nameOverride: pki
+fullnameOverride: test-pki
+image:
+  repository: mirror.example.invalid/test-government/ee-eid-test-pki
+  tag: sha-0a1b2c3
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  pullPolicy: Always
+  pullSecrets:
+    - name: pull-secret
+urls:
+  httpBase: https://pki.example.invalid
+  ocspBase: https://ocsp.example.invalid
+config:
+  OCSP_SIGNER: delegated
+extraEnv:
+  - name: SMARTID_SAMPLE
+    value: "1"
+  - name: POD_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+service:
+  type: NodePort
+  ports:
+    http: 80
+    ocsp: 81
+    management: 82
+  nodePorts:
+    http: 31080
+    ocsp: 31081
+    management: 31082
+  annotations:
+    example.invalid/note: pki
+serviceAccount:
+  name: test-pki-account
+  annotations:
+    example.invalid/note: pki
+probes:
+  path: /health
+  startup:
+    periodSeconds: 1
+    timeoutSeconds: 1
+    failureThreshold: 600
+  readiness:
+    periodSeconds: 2
+    timeoutSeconds: 1
+    failureThreshold: 2
+  liveness:
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 5
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+security:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+volumes:
+  out:
+    existingClaim: test-pki-out
+  run:
+    sizeLimit: 32Mi
+  tmp:
+    sizeLimit: 8Mi
+terminationGracePeriodSeconds: 10
+podAnnotations:
+  example.invalid/note: pki
+podLabels:
+  example.invalid/tier: test
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: example.invalid/test
+    operator: Exists
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 1
+        preference:
+          matchExpressions:
+            - key: example.invalid/pool
+              operator: In
+              values:
+                - test
+priorityClassName: example-priority
+extraVolumes:
+  - name: extra
+    emptyDir: {}
+extraVolumeMounts:
+  - name: extra
+    mountPath: /extra
+tests:
+  enabled: true
