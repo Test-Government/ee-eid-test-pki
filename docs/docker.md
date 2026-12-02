@@ -140,12 +140,39 @@ Dockerfile passes only the arguments it declares.
 | `ORG_C`, `ORG_O`, `ORG_ORGID` | `EE`, `EE eID Community Test PKI`, `NTREE-00000000` | run | subject of CAs that are minted (`FRESH_CA=1`) and of delegated responder certificates. The pinned CA certificates keep theirs. Not build arguments |
 | `PKI_OUT` | `/pki/out` | set by the image | where the generated PKI lives. Mount a volume there instead of changing it: the baked PKI is at that path |
 | `PKI_DIR`, `PKI_RUN` | `/pki`, `/run/pki` | — | read by the management API only; the entrypoint uses these paths as they are, so leave both unset |
-| `ALPINE_IMAGE`, `NGINX_IMAGE` | `alpine:3.21`, `nginx:1.27-alpine` | build | base images, e.g. from a registry mirror |
+| `ALPINE_IMAGE`, `NGINX_IMAGE` | `alpine:3.24`, `nginx:1.30-alpine` | build | base images, e.g. from a registry mirror |
 | `APK_MIRROR` | unset | build | replaces `https://dl-cdn.alpinelinux.org/alpine` for `apk` |
 | `SWAGGER_UI_VERSION` | `5.17.14` | build | the `swagger-ui-dist` release fetched into the image for `/docs` |
 
 `docker/smoke-test.sh` runs on the host and reads `SMOKE_OCSP_SIGNER` (`ca` by default): set
 it to `delegated` against a container started with `OCSP_SIGNER=delegated`.
+
+## User, capabilities and writable paths
+
+The container runs as **uid 101, gid 101** (the base image's `nginx` user) and needs no
+capability: nothing listens below port 1024, and nginx starts its workers under the user it
+runs as. It starts with every capability dropped and privilege escalation off:
+
+```bash
+docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+  -p 8080:8080 -p 8081:8081 -p 8082:8082 ee-eid-test-pki
+```
+
+It writes in two places:
+
+| Path | What | Lifetime |
+|---|---|---|
+| `/pki/out` | the PKI: CA databases, issued leaves, CRLs, trust bundles, delegated responder certificates | kept; generated on an empty directory |
+| `/run/pki` | outage flags, responder pid files, the fcgiwrap socket, the rendered nginx configuration, nginx's temporary files | cleared at every start |
+
+So the root filesystem can be read-only when both are volumes that uid 101 can write, with a
+writable `/tmp` beside them: nothing is kept there, but a shell may put a temporary file
+there. A named Docker volume takes the image's content and ownership the first time it is used; an
+empty directory of any other kind (a bind mount, a Kubernetes `emptyDir`) has to be writable
+by uid 101 (in Kubernetes: `fsGroup: 101`), and the entry point then generates the PKI into
+it from the pinned CA set.
+
+`--user 0` still starts the container as root, for a volume that only root can write.
 
 ## Baked sample identities
 
@@ -433,8 +460,8 @@ log.
 A small HTTP API (nginx → fcgiwrap → a bash dispatcher) lets a test suite drive the PKI
 without `docker exec`: simulate revocation-endpoint outages, revoke certs, and issue/fetch
 identities. **Test-only: it is unauthenticated and can issue and revoke certificates — only
-expose it on a trusted network.** State lives in tmpfs, so all outage toggles reset to healthy
-on container restart.
+expose it on a trusted network.** The outage toggles are runtime state under `/run/pki`, which
+the container clears when it starts: every restart begins healthy.
 
 The API is **REST-shaped**: resource identifiers in the path, mutation payloads in a JSON
 **request body**, GET filters in the query string. Responses default to **plain text**; send
@@ -506,7 +533,7 @@ Issuing and any status change regenerate the CRL and restart the OCSP responder 
 background (openssl caches its index at startup), so the new answer — including for a freshly
 issued leaf — appears within ~1–2s.
 
-Outage toggles live in tmpfs and reset to healthy on every restart. Issued leaves and status
+Outage toggles live under `/run/pki` and reset to healthy on every restart. Issued leaves and status
 changes live in the writable `/pki/out` layer: they survive a `docker restart` of the same
 container but are lost when it's recreated (e.g. `--rm`) unless you mount a volume at `/pki/out`.
 
@@ -528,6 +555,20 @@ the spec and code can't silently diverge. (The RFC method-negotiation checks are
 CGI returns 404 for unknown method/path rather than 405 + `Allow`, out of scope for a test tool.)
 
 ## Upgrading
+
+**The container no longer runs as root** but as uid 101 — see
+[User, capabilities and writable paths](#user-capabilities-and-writable-paths). What a
+consumer of an older image has to look at:
+
+- **A `/pki/out` volume or bind mount written by an older image belongs to root**, and uid 101
+  cannot write it. Hand it over once (`chown -R 101:101` on its content), or run with
+  `--user 0`.
+- **`docker exec` runs as uid 101.** The toolkit's scripts need nothing more; installing a
+  package in a running container does (`docker exec -u 0`).
+- **A Kubernetes security context that sets `runAsUser: 0` and adds `CHOWN`, `KILL`,
+  `SETUID`, `SETGID`** can go: `runAsNonRoot: true` with all capabilities dropped is enough.
+- **The nginx configuration is `/run/pki/nginx.conf`**, written whole at every start. A file
+  mounted into `/etc/nginx/conf.d` is not read.
 
 What changes for a consumer of an image built before the Mobile-ID issuer
 (`community-eidq2021e`) existed. The seven other CA certificates and their keys are the same,

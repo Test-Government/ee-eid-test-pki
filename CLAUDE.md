@@ -89,7 +89,10 @@ baked into certs come from `PKI_HTTP_BASE` / `PKI_OCSP_BASE` (default `host.dock
 overridable at **build** time (`--build-arg`) or **run** time (`-e … -e REGENERATE=1`); an
 override applies to newly-issued leaves only (pinned CA certs keep their frozen URLs — see
 `docs/docker.md`). Smoke test: `docker/smoke-test.sh <dir-with-copied-/pki/out>`.
-`docker-compose.yml` runs it standalone.
+`docker-compose.yml` runs it standalone. The container runs as uid 101 with no capability and
+writes only under `/pki/out` and `/run/pki` (the entry point renders the whole nginx
+configuration there); CI starts it with every capability dropped. Keep it that way: no
+`apk add`, no write outside those two paths at run time.
 
 ## Pinned CA set (stable trust anchor)
 
