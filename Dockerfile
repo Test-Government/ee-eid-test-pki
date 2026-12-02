@@ -13,12 +13,14 @@
 # Pull base images from a Docker Hub mirror / proxy registry (avoids docker.io):
 #   docker build -t ee-eid-test-pki \
 #     --build-arg ALPINE_IMAGE=<mirror>/library/alpine:3.21 \
-#     --build-arg NGINX_IMAGE=<mirror>/library/nginx:1.27-alpine .
+#     --build-arg NGINX_IMAGE=<mirror>/library/nginx:1.30-alpine .
+#
+# The container runs as uid 101 (the base image's `nginx` user), not as root.
 
 # Base images — override to pull from a Docker Hub mirror / proxy registry.
 # (Declared before the first FROM so they apply to every stage.)
-ARG ALPINE_IMAGE=alpine:3.21
-ARG NGINX_IMAGE=nginx:1.27-alpine
+ARG ALPINE_IMAGE=alpine:3.24
+ARG NGINX_IMAGE=nginx:1.30-alpine
 # apk packages come from Alpine's CDN, NOT Docker Hub. On networks without egress
 # to dl-cdn.alpinelinux.org, point this at an internal Alpine mirror, e.g.
 #   --build-arg APK_MIRROR=https://mirror.example.com/alpine
@@ -82,11 +84,14 @@ RUN if [ -n "$APK_MIRROR" ]; then \
     fi && \
     apk add --no-cache bash openssl fcgiwrap spawn-fcgi jq
 
-# Toolkit + generated material (keys/certs/CRLs baked in for stable identity).
-COPY --from=builder /pki /pki
+# Toolkit + generated material (keys/certs/CRLs baked in for stable identity), owned by the
+# user the container runs as: the entry point and the management API write under /pki/out.
+COPY --from=builder --chown=101:101 /pki /pki
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY management/api/dispatch.sh /usr/local/bin/pki-api.cgi
-RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/pki-api.cgi
+# /run/pki: the entry point's runtime state, the only other place it writes.
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/pki-api.cgi && \
+    mkdir -p /run/pki && chown 101:101 /run/pki
 
 # OpenAPI spec + Swagger UI served on :8082 (/openapi.yaml and /docs — see entrypoint.sh).
 COPY --from=builder /swagger-ui /srv/docs
@@ -103,6 +108,11 @@ ENV PKI_HTTP_BASE=${PKI_HTTP_BASE} \
     PKI_OCSP_BASE=${PKI_OCSP_BASE} \
     PKI_OUT=/pki/out
 EXPOSE 8080 8081 8082
+
+# The base image's `nginx` user, by number so that a runtime can see it is not root
+# (Kubernetes `runAsNonRoot`). Nothing listens below 1024 and nginx starts no workers under
+# another user, so the container needs no capability.
+USER 101:101
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --start-interval=2s \
   CMD wget -qO- http://127.0.0.1:8082/health >/dev/null || exit 1

@@ -87,8 +87,9 @@ docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ghcr.io/test-government/e
 
 ## Runtime architecture
 
-A single container fronts everything with nginx: static files on :8080, per-CA OCSP responders
-on :8081, and the management API (fcgiwrap → `dispatch.sh`) on :8082. Issued leaves bake their
+A single container, running as an unprivileged user, fronts everything with nginx: static files
+on :8080, per-CA OCSP responders on :8081, and the management API (fcgiwrap → `dispatch.sh`)
+on :8082. Issued leaves bake their
 AIA / CRL / OCSP URLs pointing back at :8080 / :8081, so a consuming system resolves revocation
 data from the same container it trusts.
 

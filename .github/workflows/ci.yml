@@ -42,9 +42,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # As a cluster with the "restricted" Pod Security Standard would run it: the image's own
+      # user, no capability, no way to gain one. Every later step runs against this container.
       - name: Start container
         run: |
           docker run -d --name eidpki \
+            --cap-drop ALL --security-opt no-new-privileges \
             -p 8080:8080 -p 8081:8081 -p 8082:8082 \
             ee-eid-test-pki:ci
 
@@ -57,6 +60,14 @@ jobs:
             sleep 1
           done
           echo "container did not become ready"; docker logs eidpki; exit 1
+
+      - name: The container does not run as root
+        run: |
+          test "$(docker inspect --format '{{.Config.User}}' ee-eid-test-pki:ci)" = "101:101"
+          # Read from /proc in the container: `docker top` takes its columns from the host's ps.
+          uids="$(docker exec eidpki sh -c 'awk "/^Uid:/ { print \$2 }" /proc/[0-9]*/status' | sort -u | xargs)"
+          echo "uids of the container's processes: $uids"
+          test "$uids" = "101"
 
       # Smoke test needs a copy of the container's /pki/out (its own CA + leaf
       # certs) for OCSP/verify. Runs against the fresh container.
@@ -84,6 +95,7 @@ jobs:
       - name: Smoke test, delegated OCSP responder
         run: |
           docker run -d --name eidpki-delegated -e OCSP_SIGNER=delegated \
+            --cap-drop ALL --security-opt no-new-privileges \
             -p 18080:8080 -p 18081:8081 -p 18082:8082 \
             ee-eid-test-pki:ci
           ready=0
@@ -108,6 +120,19 @@ jobs:
           fi
           echo "$out" | tail -5
           echo "$out" | grep -q "OCSP_SIGNER must be 'ca' or 'delegated'"
+
+      # docs/docker.md offers `--user 0` for a volume only root can write: it has to keep starting.
+      - name: The container still starts as root when asked to
+        run: |
+          docker run -d --name eidpki-root --user 0 -p 28080:8080 -p 28082:8082 ee-eid-test-pki:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:28080/trust/community-roots.pem >/dev/null 2>&1 \
+               && curl -fsS http://localhost:28082/health >/dev/null 2>&1; then
+              echo "ready after ${i}s"; docker rm -f eidpki-root >/dev/null; exit 0
+            fi
+            sleep 1
+          done
+          echo "container did not become ready"; docker logs eidpki-root; exit 1
 
       - name: API conformance (fast)
         if: steps.changes.outputs.api == 'true'

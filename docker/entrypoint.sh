@@ -5,16 +5,26 @@
 #          signing with the CA key (OCSP_SIGNER=delegated: with that CA's delegated
 #          responder certificate)
 #   :8082  Management API — toggle OCSP/CRL, issue/fetch/revoke leaves
+#
+# Needs no privilege: the image runs it as uid 101 and no port is below 1024. It writes in
+# two places only, $PKI_OUT and $RUN_DIR, so both can be volumes under a read-only root
+# filesystem (which then wants a writable /tmp as well, for the shell's own temporary files).
 set -Eeuo pipefail
 
 PKI_OUT="${PKI_OUT:-/pki/out}"
 CA_DIR="$PKI_OUT/ca"
 
-# Runtime state (tmpfs; resets to healthy on restart — outages are temporary).
+# Runtime state: flags, responder pid/port files, the fcgiwrap socket, the rendered nginx
+# configuration with its pid file and temporary directories. All of it is cleared at start:
+# a restarted container (or one whose $RUN_DIR is a volume) begins healthy, with no outage
+# flag and no pid file of a process that is gone.
 RUN_DIR=/run/pki
+NGINX_CONF="$RUN_DIR/nginx.conf"
+FCGI_SOCK="$RUN_DIR/fcgiwrap.sock"
 FLAGS_OCSP="$RUN_DIR/flags/ocsp"   # <ca> or 'disabled' file -> that OCSP 503s
 FLAGS_CRL="$RUN_DIR/flags/crl"     # <ca> or 'disabled' file -> that CRL 503s
 OCSPD="$RUN_DIR/ocspd"             # responder <id>.pid / <id>.port / <id>.reload
+rm -rf "$RUN_DIR/flags" "$OCSPD" "$RUN_DIR/tmp" "$FCGI_SOCK"
 mkdir -p "$FLAGS_OCSP" "$FLAGS_CRL" "$OCSPD"
 
 # Who signs OCSP responses (see the responders below). Checked before anything is generated
@@ -148,13 +158,40 @@ ocsp_reloader() {
 # ---------------------------------------------------------------------------
 echo "[entrypoint] starting fcgiwrap (management API on :8082)"
 FCGIWRAP="$(command -v fcgiwrap || echo /usr/bin/fcgiwrap)"
-spawn-fcgi -s /run/fcgiwrap.sock -M 0666 -- "$FCGIWRAP" >/dev/null 2>&1 \
+spawn-fcgi -s "$FCGI_SOCK" -M 0666 -- "$FCGIWRAP" >/dev/null 2>&1 \
   || echo "[entrypoint] WARN: fcgiwrap failed to start; management API unavailable"
 
 # ---------------------------------------------------------------------------
-# Render nginx config.
+# Render nginx config: the whole of it, not a file under /etc/nginx/conf.d, so that the pid
+# file and the temporary directories are where this user can write, there is no `user`
+# directive (nothing to switch to, and no capability needed to do it), and the base image's
+# own nginx.conf is not read at all.
 # ---------------------------------------------------------------------------
-cat >/etc/nginx/conf.d/default.conf <<NGINX
+mkdir -p "$RUN_DIR/tmp"
+cat >"$NGINX_CONF" <<NGINX
+worker_processes auto;
+error_log /dev/stderr notice;
+pid $RUN_DIR/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+include /etc/nginx/mime.types;
+default_type application/octet-stream;
+
+client_body_temp_path $RUN_DIR/tmp/client_body;
+proxy_temp_path       $RUN_DIR/tmp/proxy;
+fastcgi_temp_path     $RUN_DIR/tmp/fastcgi;
+uwsgi_temp_path       $RUN_DIR/tmp/uwsgi;
+scgi_temp_path        $RUN_DIR/tmp/scgi;
+
+log_format main '\$remote_addr - \$remote_user [\$time_local] "\$request" \$status \$body_bytes_sent "\$http_referer" "\$http_user_agent" "\$http_x_forwarded_for"';
+access_log /dev/stdout main;
+sendfile on;
+keepalive_timeout 65;
+
 # Targeted access logs for revocation endpoints (-> container stdout).
 log_format crl  '\$time_iso8601 [crl]  client=\$remote_addr ca=\$caid "\$request" status=\$status bytes=\$body_bytes_sent rt=\${request_time}s ua="\$http_user_agent"';
 log_format ocsp '\$time_iso8601 [ocsp] client=\$remote_addr method=\$request_method "\$request" status=\$status upstream=\$upstream_status bytes=\$body_bytes_sent rt=\${request_time}s';
@@ -221,12 +258,13 @@ server {
     }
 
     location / {
-        fastcgi_pass unix:/run/fcgiwrap.sock;
-        include fastcgi_params;
+        fastcgi_pass unix:$FCGI_SOCK;
+        include /etc/nginx/fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /usr/local/bin/pki-api.cgi;
         fastcgi_param SCRIPT_NAME "";
         fastcgi_param PATH_INFO \$uri;
     }
+}
 }
 NGINX
 
@@ -234,7 +272,7 @@ echo "[entrypoint] nginx config ready; starting services."
 
 term() {
   echo "[entrypoint] shutting down..."
-  nginx -s quit 2>/dev/null || true
+  [ -n "${nginx_pid:-}" ] && kill -QUIT "$nginx_pid" 2>/dev/null || true
   [ -n "${reloader_pid:-}" ] && kill "$reloader_pid" 2>/dev/null || true
   for p in "$OCSPD"/*.pid; do [ -e "$p" ] && kill "$(cat "$p")" 2>/dev/null || true; done
   pkill -x fcgiwrap 2>/dev/null || true
@@ -245,7 +283,7 @@ trap term TERM INT
 ocsp_reloader &
 reloader_pid=$!
 
-nginx -g 'daemon off;' &
+nginx -c "$NGINX_CONF" -g 'daemon off;' &
 nginx_pid=$!
 
 # nginx is the critical, health-checked service — exit when it does. OCSP
