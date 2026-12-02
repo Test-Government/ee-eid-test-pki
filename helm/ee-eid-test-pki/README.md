@@ -14,15 +14,24 @@ Licence: MIT, the licence of the repository this chart is part of.
 - **An image that does not run as root.** The chart runs the PKI as uid 101 with a read-only
   root file system and no capability. An image of the PKI built before it had `USER 101:101`
   in its Dockerfile does not start this way.
-- **Name the image.** It is published per commit of `main` as
-  `ghcr.io/test-government/ee-eid-test-pki:sha-<short commit>` and has no version tags, so the
-  chart has no default: set `image.tag` and, better, `image.digest`. The chart refuses to
-  render without one of them.
+- **An image.** A chart pulled from the registry runs the image it was published with, by tag
+  and digest. A chart from a checkout has no default, because the image has no tag that
+  follows the checkout: set `image.tag` (`sha-<short commit>`) and, better, `image.digest`.
+  The chart refuses to render without one of them.
 - **Decide the name of the Service.** It is part of the addresses written into every
   certificate the PKI issues (see [Addresses](#addresses-in-certificates)). Set
   `fullnameOverride` when other configuration has to name it.
 
 ## Install
+
+From the registry, with the image the chart was published with:
+
+```sh
+helm install pki oci://ghcr.io/test-government/charts/ee-eid-test-pki --version <version> \
+  --set fullnameOverride=eid-test-pki
+```
+
+From a checkout, naming the image:
 
 ```sh
 helm install pki ./helm/ee-eid-test-pki \
@@ -120,6 +129,18 @@ image:
   pullSecrets:
     - name: <secret>
 ```
+
+## Versions
+
+- The version in the repository ends in `-SNAPSHOT` between releases and is never published
+  under that name.
+- A build of `main` is published as chart `x.y.z-dev.<UTC time of the commit>.g<commit>`,
+  below `x.y.z` by SemVer, with image `sha-<commit>` and its digest as the defaults. `helm`
+  shows such versions with `--devel` or an exact `--version`.
+- A git tag `vx.y.z` publishes chart `x.y.z` with image `x.y.z` and its digest. The
+  repository has no such tag.
+- The values are a contract. A key that is renamed or removed is named in the notes of the
+  release that does it.
 
 ## Not in this chart
 

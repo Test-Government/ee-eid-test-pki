@@ -159,6 +159,25 @@ for file in Chart.yaml values.yaml values.schema.json README.md templates/deploy
 done
 cat build/chart/package/files.txt
 
+step "a published chart runs the image it was built with"
+# scripts/chart-package.sh with a made-up build and a made-up release: the package's defaults
+# render the image by tag and digest, and its README carries the version. Then what it refuses.
+made_up=sha256:$(printf '%064d' 0)
+rm -rf build/chart/published
+chart_sum() { find "$chart" -type f -exec cksum {} + | sort -k 3 | cksum; }
+before=$(chart_sum)
+sh scripts/chart-package.sh 9.9.9-dev.20260102030405.g0a1b2c3 sha-0a1b2c3 "$made_up" build/chart/published
+sh scripts/chart-package.sh 9.9.9 9.9.9 "$made_up" build/chart/published
+tar -xzOf build/chart/published/ee-eid-test-pki-9.9.9.tgz ee-eid-test-pki/README.md | grep -q '^Chart version 9\.9\.9\. ' \
+    || fail "the packaged README does not name the package's version"
+for refused in "9.9.9-SNAPSHOT sha-0a1b2c3 $made_up" "9.9.9 sha-0a1b2c3 $made_up" "9.9.9-dev.20260102030405.g0a1b2c3 latest $made_up" "9.9.9 9.9.9 sha256:00"; do
+    # shellcheck disable=SC2086 # three arguments on purpose
+    if sh scripts/chart-package.sh $refused build/chart/published 2> /dev/null; then
+        fail "chart-package.sh accepted: $refused"
+    fi
+done
+[ "$(chart_sum)" = "$before" ] || fail "chart-package.sh changed the chart in the repository"
+
 step "README.md is what helm-docs writes"
 helm-docs --chart-search-root helm --log-level warning
 git diff --exit-code -- "$chart/README.md" \

@@ -73,10 +73,12 @@ docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ee-eid-test-pki
 # or: docker compose up --build
 ```
 
-Or pull the prebuilt image (default test CAs) from GHCR — no build needed:
+Or pull the prebuilt image (default test CAs) from GHCR, no build needed. It is published per
+commit of `main` as `sha-<short commit>`; there is no `latest` to follow
+([docs/docker.md](docs/docker.md), "Published image and tags"):
 
 ```bash
-docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ghcr.io/test-government/ee-eid-test-pki:latest
+docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ghcr.io/test-government/ee-eid-test-pki:sha-<short>
 ```
 
 | Port | What it serves |
@@ -89,8 +91,9 @@ docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ghcr.io/test-government/e
 
 [`helm/ee-eid-test-pki`](helm/ee-eid-test-pki/README.md) is a Helm chart of the image: one pod
 that meets the Pod Security "restricted" profile, one Service with the three ports under the
-names `http`, `ocsp` and `management`. It is not published: install it from a checkout and
-name the image (`image.tag`, `image.digest`).
+names `http`, `ocsp` and `management`. Every push to `main` publishes it to
+`oci://ghcr.io/test-government/charts/ee-eid-test-pki` with the image of that commit as its
+default; from a checkout, name the image (`image.tag`, `image.digest`).
 
 ## Runtime architecture
 
