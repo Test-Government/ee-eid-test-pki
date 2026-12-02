@@ -4,3 +4,9 @@ pki/out/
 .idea/
 *.md
 docs/
+.devbox/
+build/
+helm/
+scripts/
+devbox.json
+devbox.lock

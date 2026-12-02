@@ -1,0 +1,195 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Values of the ee-eid-test-pki chart",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "urls", "config", "replicaCount", "service", "serviceAccount", "probes", "security", "volumes", "tests"],
+  "definitions": {
+    "digest": {"type": "string", "pattern": "^$|^sha256:[a-f0-9]{64}$"},
+    "tag": {
+      "type": "string",
+      "pattern": "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+      "not": {"enum": ["latest"]},
+      "description": "An image tag, or empty. `latest` is refused: it names whatever was pushed last."
+    },
+    "url": {"type": "string", "pattern": "^$|^https?://[^\\s/]+(/\\S*)?$"},
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "nodePort": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
+    "id": {"type": ["integer", "null"], "minimum": 1},
+    "quantity": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|Ki|M|Mi|G|Gi|T|Ti)?$"},
+    "sizeLimit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sizeLimit"],
+      "properties": {"sizeLimit": {"$ref": "#/definitions/quantity"}}
+    },
+    "probe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "periodSeconds", "timeoutSeconds", "failureThreshold"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "periodSeconds": {"type": "integer", "minimum": 1},
+        "timeoutSeconds": {"type": "integer", "minimum": 1},
+        "failureThreshold": {"type": "integer", "minimum": 1}
+      }
+    }
+  },
+  "properties": {
+    "global": {
+      "type": "object",
+      "description": "Not read by this chart: present when it is a subchart."
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Not read by this chart: the condition key of a parent chart that carries it as a subchart."
+    },
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "pullPolicy"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1, "pattern": "^\\S+$"},
+        "tag": {"$ref": "#/definitions/tag"},
+        "digest": {"$ref": "#/definitions/digest"},
+        "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]},
+        "pullSecrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {"name": {"type": "string", "minLength": 1}}
+          }
+        }
+      }
+    },
+    "urls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "httpBase": {"$ref": "#/definitions/url"},
+        "ocspBase": {"$ref": "#/definitions/url"}
+      }
+    },
+    "config": {
+      "type": "object",
+      "description": "The PKI's settings under the names of the image's environment variables. A name that is not listed here is refused: a variable the chart does not model goes into extraEnv.",
+      "additionalProperties": false,
+      "properties": {
+        "OCSP_SIGNER": {"enum": ["ca", "delegated", null]}
+      }
+    },
+    "extraEnv": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {"name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}}
+      }
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "The PKI's state is in one pod or one claim: more than one replica is refused."
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "ports", "nodePorts"],
+      "properties": {
+        "type": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
+        "ports": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["http", "ocsp", "management"],
+          "properties": {
+            "http": {"$ref": "#/definitions/port"},
+            "ocsp": {"$ref": "#/definitions/port"},
+            "management": {"$ref": "#/definitions/port"}
+          }
+        },
+        "nodePorts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "http": {"$ref": "#/definitions/nodePort"},
+            "ocsp": {"$ref": "#/definitions/nodePort"},
+            "management": {"$ref": "#/definitions/nodePort"}
+          }
+        },
+        "annotations": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["create"],
+      "properties": {
+        "create": {"type": "boolean"},
+        "name": {"type": "string"},
+        "annotations": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "startup", "readiness", "liveness"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^/\\S*$"},
+        "startup": {"$ref": "#/definitions/probe"},
+        "readiness": {"$ref": "#/definitions/probe"},
+        "liveness": {"$ref": "#/definitions/probe"}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "description": "Passed through to the container as written."
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runAsUser": {"$ref": "#/definitions/id"},
+        "runAsGroup": {"$ref": "#/definitions/id"},
+        "fsGroup": {"$ref": "#/definitions/id"}
+      }
+    },
+    "volumes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["out", "run", "tmp"],
+      "properties": {
+        "out": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sizeLimit"],
+          "properties": {
+            "existingClaim": {"type": "string", "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"},
+            "sizeLimit": {"$ref": "#/definitions/quantity"}
+          }
+        },
+        "run": {"$ref": "#/definitions/sizeLimit"},
+        "tmp": {"$ref": "#/definitions/sizeLimit"}
+      }
+    },
+    "terminationGracePeriodSeconds": {"type": "integer", "minimum": 0},
+    "podAnnotations": {"type": "object", "additionalProperties": {"type": "string"}},
+    "podLabels": {"type": "object", "additionalProperties": {"type": "string"}},
+    "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+    "tolerations": {"type": "array", "items": {"type": "object"}},
+    "affinity": {"type": "object"},
+    "priorityClassName": {"type": "string"},
+    "extraVolumes": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+    "extraVolumeMounts": {"type": "array", "items": {"type": "object", "required": ["name", "mountPath"]}},
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {"enabled": {"type": "boolean"}}
+    }
+  }
+}

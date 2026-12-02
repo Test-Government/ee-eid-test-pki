@@ -15,6 +15,11 @@ permissions:
   contents: read
 
 jobs:
+  # The organisation's shared job: `devbox run ci` (devbox.json, scripts/ci.sh), which needs no
+  # Docker. The chart and the scripts are checked there; the image is built and run below.
+  gate:
+    uses: Test-Government/.github/.github/workflows/ci.yml@main
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -143,7 +148,7 @@ jobs:
         run: docker logs eidpki || true; docker logs eidpki-delegated || true
 
   publish:
-    needs: test
+    needs: [gate, test]
     if: github.event_name != 'pull_request'   # PRs never publish
     runs-on: ubuntu-latest
     permissions:

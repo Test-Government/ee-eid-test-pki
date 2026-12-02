@@ -1,0 +1,186 @@
+# ee-eid-test-pki
+
+Chart version 0.1.0-SNAPSHOT. Kubernetes >=1.25.0-0.
+
+[ee-eid-test-pki](https://github.com/Test-Government/ee-eid-test-pki), a test PKI that
+reproduces the Estonian eID certificate hierarchies, on Kubernetes: one Deployment with one
+pod, one Service with three ports, a ServiceAccount. A test tool: maintained on a best-effort
+basis, no support promise, never for production. Its CA keys are public.
+
+Licence: MIT, the licence of the repository this chart is part of.
+
+## Before you install
+
+- **An image that does not run as root.** The chart runs the PKI as uid 101 with a read-only
+  root file system and no capability. An image of the PKI built before it had `USER 101:101`
+  in its Dockerfile does not start this way.
+- **Name the image.** It is published per commit of `main` as
+  `ghcr.io/test-government/ee-eid-test-pki:sha-<short commit>` and has no version tags, so the
+  chart has no default: set `image.tag` and, better, `image.digest`. The chart refuses to
+  render without one of them.
+- **Decide the name of the Service.** It is part of the addresses written into every
+  certificate the PKI issues (see [Addresses](#addresses-in-certificates)). Set
+  `fullnameOverride` when other configuration has to name it.
+
+## Install
+
+```sh
+helm install pki ./helm/ee-eid-test-pki \
+  --set fullnameOverride=eid-test-pki \
+  --set image.tag=sha-<short> --set image.digest=sha256:<digest>
+```
+
+| Service port | Name | What |
+|---|---|---|
+| 8080 | `http` | CA certificates (`/certs/<ca>.crt`), CRLs (`/crl/<ca>.crl`), trust bundles (`/trust/`) |
+| 8081 | `ocsp` | one OCSP responder per CA (`/<ca>`) |
+| 8082 | `management` | the management API: issue, fetch and revoke identities, switch OCSP and CRLs off and on; Swagger UI at `/docs` |
+
+The install notes print the addresses, and `helm test pki` fetches the root trust bundle and
+calls the management API. What the image serves and accepts is described in
+[docs/docker.md](https://github.com/Test-Government/ee-eid-test-pki/blob/main/docs/docker.md).
+
+## Configuration
+
+The image is configured by environment variables, and so is the chart:
+
+| Values | Variables | |
+|---|---|---|
+| `urls.httpBase`, `urls.ocspBase` | `PKI_HTTP_BASE`, `PKI_OCSP_BASE` | the addresses written into issued certificates; by default the Service's own |
+| `config.OCSP_SIGNER` | `OCSP_SIGNER` | `ca` or `delegated`, typed by the schema |
+| `extraEnv` | any other | Kubernetes `env` entries, as written: `FRESH_CA`, `REGENERATE`, `SMARTID_SAMPLE`, … |
+| none | `PKI_OUT`, `PKI_RUN`, `PKI_DIR` | fixed: the chart mounts its volumes at the image's own paths |
+
+- A key under `config` that is not listed is refused when the chart is rendered. A key set to
+  `null` is left out and the image uses its own default.
+- An `extraEnv` entry that names a variable from the table is refused: it would stand twice in
+  the pod.
+- A change of any of these is a change of the pod template: `helm upgrade` replaces the pod,
+  and with it the PKI unless `/pki/out` is on a claim (see [One pod](#one-pod-and-what-it-forgets)).
+
+## Addresses in certificates
+
+Every certificate the PKI issues names where its issuer's certificate and CRL
+(`urls.httpBase`) and its OCSP responder (`urls.ocspBase`) are. By default these are the
+Service's own addresses, `http://<Service>.<namespace>.svc:<port>`, which resolve anywhere in
+the cluster. Whoever validates a certificate has to reach them: set both to addresses that
+resolve there when the relying party is outside the cluster.
+
+- On an empty `/pki/out` (the default `emptyDir`) the PKI is generated when the pod starts, so
+  the sample identities carry these addresses too.
+- The pinned CA certificates keep the addresses they were pinned with
+  (docs/docker.md, "Scope: leaves vs. pinned CA certs").
+
+## One pod, and what it forgets
+
+- **`replicaCount` is 1** (or 0 to stop the PKI). The schema refuses more: two pods would be
+  two PKIs that issue different certificates behind one Service.
+- **An upgrade stops the old pod before it starts the next** (`strategy: Recreate`). Until the
+  next pod is ready the Service answers nobody: no certificate is served, no OCSP request
+  answered.
+- **By default the PKI lives in an `emptyDir`.** It survives a restart of the container. A new
+  pod (an upgrade, a rollout, the loss of the node) generates the PKI again from the pinned CA
+  set: the same CA certificates, so truststores keep working, and none of the identities
+  issued before. An application that keeps a certificate of this PKI then holds one that the
+  OCSP responder answers `unknown` for. **Restart such an application after the PKI's pod was
+  replaced.** The Mobile-ID mock is one: `kubectl rollout restart deployment/<mock>`.
+- **`volumes.out.existingClaim` keeps the PKI** on a PersistentVolumeClaim you create (a few
+  megabytes, `ReadWriteOnce`). A new pod then serves what the old one issued. A claim written
+  by one image is not regenerated by a later one: docs/docker.md, "Upgrading", says what that
+  means when a newer image adds a CA.
+- Outage switches of the management API (OCSP or CRLs off) are cleared whenever the container
+  starts.
+
+## Security
+
+- **The management API has no authentication.** Whoever reaches port 8082 issues and revokes
+  certificates and downloads their private keys. The chart has no Ingress and no
+  NetworkPolicy: keep the Service inside the test environment, and put a NetworkPolicy of your
+  own in front of the `management` port where the namespace is shared.
+- The pods meet the Pod Security "restricted" profile, and no value weakens it: not root (the
+  image's own user 101; `security.runAsUser: null` leaves the id to the cluster, which then
+  has to give one that can write the volumes), no privilege escalation, all capabilities
+  dropped, the runtime's default seccomp profile, a read-only root file system with `/pki/out`,
+  `/run/pki` and `/tmp` as volumes.
+- The ServiceAccount has no role, its token is not mounted, and the namespace's Services are
+  not injected as environment variables.
+- The chart renders no Secret. The CA keys are in the image and in the repository: this is a
+  test PKI, and nothing that trusts it may be reachable by anything that matters.
+- The pod speaks plain HTTP on all three ports.
+
+## Behind a registry mirror
+
+Only the image's repository changes, and the `helm test` pod follows it:
+
+```yaml
+image:
+  repository: <mirror>/test-government/ee-eid-test-pki
+  tag: sha-<short>
+  digest: sha256:<digest>
+  pullSecrets:
+    - name: <secret>
+```
+
+## Not in this chart
+
+No PersistentVolumeClaim (bring one), no Ingress, no NetworkPolicy, no metrics, no
+autoscaling, no PodDisruptionBudget: one pod of a test tool.
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| affinity | object | `{}` | Affinity of the PKI's pod. |
+| config.OCSP_SIGNER | string | `"ca"` | Who signs OCSP responses: `ca` (the CA's own key, the image's default) or `delegated` (a responder certificate per CA, as the real eID responders do; DigiDoc4j-based relying parties require it). |
+| extraEnv | list | `[]` | Further environment variables of the PKI's container, as Kubernetes `env` entries (`name` with `value` or `valueFrom`): `FRESH_CA`, `REGENERATE`, `SMARTID_SAMPLE`, `SMARTID_KEY_BITS`, `OCSP_SIGNER_DAYS` and the others of docs/docker.md. A name the chart sets itself is refused. |
+| extraVolumeMounts | list | `[]` | Extra volume mounts of the PKI's container. |
+| extraVolumes | list | `[]` | Extra volumes of the PKI's pod. |
+| fullnameOverride | string | `""` | Replaces the whole object name (default: the release name, with the chart name appended unless it already contains it). Set it when other configuration has to name the Service: the name is part of the addresses written into every certificate the PKI issues. |
+| image.digest | string | `""` | Image digest (`sha256:` and 64 hexadecimal digits). When set, the reference is `repository:tag@digest` and the digest decides what runs. |
+| image.pullPolicy | string | `"IfNotPresent"` | When the kubelet pulls the image. |
+| image.pullSecrets | list | `[]` | Names of the pull secrets, as `- name: <secret>`. Used by the PKI's pod and the `helm test` pod. |
+| image.repository | string | `"ghcr.io/test-government/ee-eid-test-pki"` | The PKI's image. Behind a registry mirror only this changes. |
+| image.tag | string | `""` | Image tag, `sha-<short commit>`. Required unless `digest` is set: the image has no version tags, and `latest` is refused. The image must run as a user other than root (uid 101). |
+| nameOverride | string | `""` | Replaces the chart name in object names and labels. |
+| nodeSelector | object | `{}` | Node selector of the PKI's pod and the `helm test` pod. |
+| podAnnotations | object | `{}` | Annotations of the PKI's pod. |
+| podLabels | object | `{}` | Extra labels of the PKI's pod and the `helm test` pod. |
+| priorityClassName | string | `""` | Priority class of the PKI's pod. |
+| probes.liveness.enabled | bool | `true` | Restart the container when the PKI stops answering. |
+| probes.liveness.failureThreshold | int | `3` | Failed attempts before the container is restarted. |
+| probes.liveness.periodSeconds | int | `20` | Seconds between attempts. |
+| probes.liveness.timeoutSeconds | int | `2` | Seconds one attempt may take. |
+| probes.path | string | `"/health"` | The path all three probes call on the management port, the address of the image's own HEALTHCHECK. It is answered by the management API, behind nginx. |
+| probes.readiness.enabled | bool | `true` | Take the pod out of the Service while the PKI does not answer. |
+| probes.readiness.failureThreshold | int | `3` | Failed attempts before the pod is not ready. |
+| probes.readiness.periodSeconds | int | `5` | Seconds between attempts. |
+| probes.readiness.timeoutSeconds | int | `2` | Seconds one attempt may take. |
+| probes.startup.enabled | bool | `true` | Hold the other probes back until the PKI answers once. |
+| probes.startup.failureThreshold | int | `90` | Attempts before the container is restarted. With `periodSeconds` this is the start-up budget, 180 seconds by default: on an empty `/pki/out` the PKI is generated first. Raise it with `SMARTID_SAMPLE=1`, which generates RSA-6144 keys. |
+| probes.startup.periodSeconds | int | `2` | Seconds between attempts. |
+| probes.startup.timeoutSeconds | int | `2` | Seconds one attempt may take. |
+| replicaCount | int | `1` | Number of pods: 1, or 0 to stop the PKI. More is refused: two pods would be two PKIs that issue different certificates behind one Service. |
+| resources | object | `{}` | Requests and limits of the PKI's container. Empty by default: the PKI has not been load-tested, so the chart has no figure to offer. |
+| security.fsGroup | int | `101` | Group that owns the volumes, so that the process can write a claim it did not create. `null` leaves volumes as the cluster made them. |
+| security.runAsGroup | int | `101` | Group id of the process, as `runAsUser`. |
+| security.runAsUser | int | `101` | User id of the process. The default is the image's own user (`USER` in the Dockerfile). `null` leaves the choice to the image or to the cluster. |
+| service.annotations | object | `{}` | Annotations of the Service. |
+| service.nodePorts.http | string | `nil` | Fixed node port of `http`, used only when `type` is `NodePort`; empty lets the cluster choose. |
+| service.nodePorts.management | string | `nil` | Fixed node port of `management`, as `http`. |
+| service.nodePorts.ocsp | string | `nil` | Fixed node port of `ocsp`, as `http`. |
+| service.ports.http | int | `8080` | Service port of the CA certificates, CRLs and trust bundles. The container listens on 8080. |
+| service.ports.management | int | `8082` | Service port of the management API. The container listens on 8082. The API has no authentication: whoever reaches it issues and revokes certificates and gets their keys. |
+| service.ports.ocsp | int | `8081` | Service port of the OCSP responders. The container listens on 8081. |
+| service.type | string | `"ClusterIP"` | Service type. |
+| serviceAccount.annotations | object | `{}` | Annotations of the created ServiceAccount. |
+| serviceAccount.create | bool | `true` | Create a ServiceAccount for the pod. It has no role and its token is not mounted. |
+| serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty: the chart's full name when `create` is true, else `default`. |
+| terminationGracePeriodSeconds | int | `30` | Seconds between the stop signal and the kill. |
+| tests.enabled | bool | `true` | Render the `helm test` pod: it fetches the root trust bundle and calls the management API's `/health` through the Service. It exists only while `helm test` runs. |
+| tolerations | list | `[]` | Tolerations of the PKI's pod and the `helm test` pod. |
+| urls.httpBase | string | `http://<Service>.<namespace>.svc:<service.ports.http>` | Base of the CA-certificate and CRL addresses written into issued certificates (`PKI_HTTP_BASE`). Whoever validates a certificate must be able to reach it. |
+| urls.ocspBase | string | `http://<Service>.<namespace>.svc:<service.ports.ocsp>` | Base of the OCSP addresses written into issued certificates (`PKI_OCSP_BASE`). |
+| volumes.out.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim for `/pki/out`, where the PKI lives (CA databases, issued certificates and keys, CRLs). Empty: an `emptyDir`, on which the PKI is generated again from the pinned CA set whenever a pod starts, so that every certificate issued before is unknown to the new pod. |
+| volumes.out.sizeLimit | string | `"256Mi"` | Size limit of that `emptyDir`. The PKI as generated takes about 1 MiB, and every issued identity a few kilobytes. |
+| volumes.run.sizeLimit | string | `"64Mi"` | Size limit of the `emptyDir` at `/run/pki`: outage flags, pid files, the rendered nginx configuration, nginx's temporary files (a request body of up to 8 MiB). |
+| volumes.tmp.sizeLimit | string | `"16Mi"` | Size limit of the `emptyDir` at `/tmp`. Nothing is kept there. |

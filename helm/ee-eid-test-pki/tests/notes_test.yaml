@@ -1,0 +1,49 @@
+suite: install notes
+templates:
+  - templates/NOTES.txt
+release:
+  name: pki
+  namespace: tools
+chart:
+  version: 9.9.9
+set:
+  image.tag: sha-0a1b2c3
+tests:
+  - it: prints the three addresses and warns about the management API
+    asserts:
+      - matchRegexRaw: {pattern: "runs as ghcr.io/test-government/ee-eid-test-pki:sha-0a1b2c3"}
+      - matchRegexRaw: {pattern: "http://pki-ee-eid-test-pki.tools.svc:8080"}
+      - matchRegexRaw: {pattern: "http://pki-ee-eid-test-pki.tools.svc:8081/<ca>"}
+      - matchRegexRaw: {pattern: "http://pki-ee-eid-test-pki.tools.svc:8082"}
+      - matchRegexRaw: {pattern: "no authentication"}
+      - matchRegexRaw: {pattern: "helm test pki --namespace tools"}
+
+  - it: says that a new pod is a new PKI, unless there is a claim
+    asserts:
+      - matchRegexRaw: {pattern: "The PKI lives in the pod"}
+
+  - it: does not say so with a claim
+    set:
+      volumes.out.existingClaim: pki-out
+    asserts:
+      - notMatchRegexRaw: {pattern: "The PKI lives in the pod"}
+
+  - it: names the addresses certificates will carry
+    set:
+      urls.httpBase: https://pki.example.invalid/
+      urls.ocspBase: https://ocsp.example.invalid
+    asserts:
+      - matchRegexRaw: {pattern: "name https://pki.example.invalid for"}
+      - matchRegexRaw: {pattern: "https://ocsp.example.invalid for OCSP"}
+
+  - it: warns when nothing runs
+    set:
+      replicaCount: 0
+    asserts:
+      - matchRegexRaw: {pattern: "WARNING: replicaCount is 0"}
+
+  - it: leaves the helm test line out when tests are off
+    set:
+      tests.enabled: false
+    asserts:
+      - notMatchRegexRaw: {pattern: "helm test"}

@@ -1,0 +1,76 @@
+suite: helm test pod
+templates:
+  - templates/tests/test-connection.yaml
+release:
+  name: pki
+  namespace: tools
+chart:
+  version: 9.9.9
+set:
+  image.tag: sha-0a1b2c3
+tests:
+  - it: is a hook pod that asks the trust bundle and the management API through the Service
+    asserts:
+      - isKind: {of: Pod}
+      - equal: {path: metadata.name, value: pki-ee-eid-test-pki-test}
+      - equal: {path: 'metadata.annotations["helm.sh/hook"]', value: test}
+      - equal: {path: spec.restartPolicy, value: Never}
+      - lengthEqual: {path: spec.containers, count: 2}
+      - equal: {path: "spec.containers[0].name", value: health}
+      - equal: {path: "spec.containers[0].command", value: [wget]}
+      - equal:
+          path: spec.containers[0].args
+          value: ["-q", "-T", "10", "-O", "/dev/null", "http://pki-ee-eid-test-pki.tools.svc:8082/health"]
+      - equal: {path: "spec.containers[1].name", value: trust}
+      - equal:
+          path: spec.containers[1].args
+          value: ["-q", "-T", "10", "-O", "/dev/null", "http://pki-ee-eid-test-pki.tools.svc:8080/trust/community-roots.pem"]
+
+  - it: runs the PKI's own image, so that a mirror needs no second one
+    set:
+      image.repository: mirror.example.invalid/pki
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image.pullSecrets:
+        - name: pull-secret
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: mirror.example.invalid/pki:sha-0a1b2c3@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      - equal:
+          path: spec.containers[1].image
+          value: mirror.example.invalid/pki:sha-0a1b2c3@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      - equal: {path: spec.imagePullSecrets, value: [{name: pull-secret}]}
+
+  - it: follows the Service's ports and name
+    set:
+      fullnameOverride: eid-test-pki
+      service.ports.http: 80
+      service.ports.management: 82
+    asserts:
+      - equal: {path: "spec.containers[0].args[5]", value: "http://eid-test-pki.tools.svc:82/health"}
+      - equal: {path: "spec.containers[1].args[5]", value: "http://eid-test-pki.tools.svc:80/trust/community-roots.pem"}
+
+  - it: meets the restricted profile like the PKI's pod
+    asserts:
+      - equal:
+          path: spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            fsGroup: 101
+            seccompProfile: {type: RuntimeDefault}
+      - equal:
+          path: spec.containers[1].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            privileged: false
+            capabilities: {drop: [ALL]}
+      - equal: {path: spec.automountServiceAccountToken, value: false}
+
+  - it: is not rendered when tests are off
+    set:
+      tests.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
