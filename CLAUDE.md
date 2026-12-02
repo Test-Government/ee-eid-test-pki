@@ -94,6 +94,16 @@ writes only under `/pki/out` and `/run/pki` (the entry point renders the whole n
 configuration there); CI starts it with every capability dropped. Keep it that way: no
 `apk add`, no write outside those two paths at run time.
 
+## Gate and chart
+
+`devbox run ci` (`devbox.json`, `scripts/ci.sh`) is the gate that needs no Docker: shellcheck,
+hadolint, actionlint and `scripts/chart.sh`, which lints, renders, validates and unit-tests
+`helm/ee-eid-test-pki` and holds it to the image (the Dockerfile's `USER`, the entry point's
+ports and paths, the variables of `docs/docker.md`). The workflow runs it as the job `gate`
+beside the image's own `test` job. `helm/ee-eid-test-pki/README.md` is written by helm-docs
+from `README.md.gotmpl` and `values.yaml`: change those and commit what the gate regenerates.
+A change of the image's user, ports or writable paths is a change of the chart as well.
+
 ## Pinned CA set (stable trust anchor)
 
 CA key+cert pairs are **committed** under `pki/fixtures/ca/<id>/` (test-only, non-secret)

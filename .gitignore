@@ -14,3 +14,6 @@ pki/out/
 # with FRESH_CA=1 / REGENERATE=1. Re-included despite the *.key rule above.
 !pki/fixtures/
 !pki/fixtures/**
+# Devbox environment and what the gate writes
+.devbox/
+build/
