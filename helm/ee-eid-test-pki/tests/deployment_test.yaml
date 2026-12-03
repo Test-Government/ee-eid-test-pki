@@ -236,7 +236,7 @@ tests:
 
   # --- ports and probes
 
-  - it: opens the image's three ports under their names
+  - it: opens the image's four ports under their names
     asserts:
       - equal:
           path: spec.template.spec.containers[0].ports
@@ -244,6 +244,33 @@ tests:
             - {name: http, containerPort: 8080, protocol: TCP}
             - {name: ocsp, containerPort: 8081, protocol: TCP}
             - {name: management, containerPort: 8082, protocol: TCP}
+            - {name: metrics, containerPort: 8083, protocol: TCP}
+
+  - it: tells an annotation-reading Prometheus where the metrics are, when asked to
+    set:
+      metrics.podAnnotations.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations
+          value:
+            prometheus.io/scrape: "true"
+            prometheus.io/port: "8083"
+            prometheus.io/path: /metrics
+
+  - it: keeps podAnnotations beside them, and lets one of them replace a key
+    set:
+      metrics.podAnnotations.enabled: true
+      podAnnotations:
+        example.invalid/note: pki
+        prometheus.io/scrape: "false"
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations
+          value:
+            example.invalid/note: pki
+            prometheus.io/scrape: "false"
+            prometheus.io/port: "8083"
+            prometheus.io/path: /metrics
 
   - it: probes the management API's health address, with a start-up budget of 180 seconds
     asserts:

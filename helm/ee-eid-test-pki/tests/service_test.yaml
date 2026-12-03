@@ -20,6 +20,7 @@ tests:
             - {name: http, port: 8080, targetPort: http, protocol: TCP}
             - {name: ocsp, port: 8081, targetPort: ocsp, protocol: TCP}
             - {name: management, port: 8082, targetPort: management, protocol: TCP}
+            - {name: metrics, port: 8083, targetPort: metrics, protocol: TCP}
       - equal:
           path: spec.selector
           value:
@@ -55,11 +56,14 @@ tests:
       service.ports.http: 80
       service.ports.ocsp: 81
       service.ports.management: 82
+      service.ports.metrics: 83
     asserts:
       - equal: {path: "spec.ports[0].port", value: 80}
       - equal: {path: "spec.ports[0].targetPort", value: http}
       - equal: {path: "spec.ports[1].port", value: 81}
       - equal: {path: "spec.ports[2].port", value: 82}
+      - equal: {path: "spec.ports[3].port", value: 83}
+      - equal: {path: "spec.ports[3].targetPort", value: metrics}
 
   - it: refuses a Service port that is no port
     set:

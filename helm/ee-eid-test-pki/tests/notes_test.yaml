@@ -9,12 +9,13 @@ chart:
 set:
   image.tag: sha-0a1b2c3
 tests:
-  - it: prints the three addresses and warns about the management API
+  - it: prints the four addresses and warns about the management API
     asserts:
       - matchRegexRaw: {pattern: "runs as ghcr.io/test-government/ee-eid-test-pki:sha-0a1b2c3"}
       - matchRegexRaw: {pattern: "http://pki-ee-eid-test-pki.tools.svc:8080"}
       - matchRegexRaw: {pattern: "http://pki-ee-eid-test-pki.tools.svc:8081/<ca>"}
       - matchRegexRaw: {pattern: "http://pki-ee-eid-test-pki.tools.svc:8082"}
+      - matchRegexRaw: {pattern: "http://pki-ee-eid-test-pki.tools.svc:8083/metrics"}
       - matchRegexRaw: {pattern: "no authentication"}
       - matchRegexRaw: {pattern: "helm test pki --namespace tools"}
 

@@ -83,7 +83,10 @@ the PEM (via `annotate_cert` in `lib/common.sh`); readers ignore text before the
 `docker build -t ee-eid-test-pki .` produces a self-contained image that bakes the PKI at
 build time and serves it: HTTP on **8080** (`/certs/<ca>.crt`, `/crl/<ca>.crl`, `/trust/`),
 OCSP on **8081** (`/<ca>`, one responder per CA), and a management API on **8082** (nginx →
-fcgiwrap → `management/api/dispatch.sh`: toggle OCSP/CRL, issue/fetch/revoke leaves). CRL and
+fcgiwrap → `management/api/dispatch.sh`: toggle OCSP/CRL, issue/fetch/revoke leaves), and
+metrics on **8083** (`/metrics`, Prometheus text format, from `docker/metrics.js` run by
+nginx's njs module: a request is counted when its access log line is written, so every
+`log_format` ends with `$pki_observe`). CRL and
 OCSP requests are logged to stdout (custom `crl`/`ocsp` nginx log formats). Endpoint URLs
 baked into certs come from `PKI_HTTP_BASE` / `PKI_OCSP_BASE` (default `host.docker.internal`),
 overridable at **build** time (`--build-arg`) or **run** time (`-e … -e REGENERATE=1`); an
@@ -99,7 +102,7 @@ configuration there); CI starts it with every capability dropped. Keep it that w
 `devbox run ci` (`devbox.json`, `scripts/ci.sh`) is the gate that needs no Docker: shellcheck,
 hadolint, actionlint and `scripts/chart.sh`, which lints, renders, validates and unit-tests
 `helm/ee-eid-test-pki` and holds it to the image (the Dockerfile's `USER`, the entry point's
-ports and paths, the variables of `docs/docker.md`). The workflow runs it as the job `gate`
+ports and paths, `/metrics`, the variables of `docs/docker.md`). The workflow runs it as the job `gate`
 beside the image's own `test` job. `helm/ee-eid-test-pki/README.md` is written by helm-docs
 from `README.md.gotmpl` and `values.yaml`: change those and commit what the gate regenerates.
 A change of the image's user, ports or writable paths is a change of the chart as well.

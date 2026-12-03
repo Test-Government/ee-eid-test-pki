@@ -27,12 +27,23 @@ service:
     http: 80
     ocsp: 81
     management: 82
+    metrics: 83
   nodePorts:
     http: 31080
     ocsp: 31081
     management: 31082
+    metrics: 31083
   annotations:
     example.invalid/note: pki
+metrics:
+  serviceMonitor:
+    enabled: true
+    interval: 15s
+    scrapeTimeout: 10s
+    labels:
+      release: prometheus
+  podAnnotations:
+    enabled: true
 serviceAccount:
   name: test-pki-account
   annotations:

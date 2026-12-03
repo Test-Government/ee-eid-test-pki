@@ -20,7 +20,7 @@ spec:
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.podAnnotations }}
+      {{- with (include "ee-eid-test-pki.podAnnotations" . | fromYaml) }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -57,6 +57,9 @@ spec:
               protocol: TCP
             - name: management
               containerPort: 8082
+              protocol: TCP
+            - name: metrics
+              containerPort: 8083
               protocol: TCP
           {{- if .Values.probes.startup.enabled }}
           startupProbe:

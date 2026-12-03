@@ -119,6 +119,18 @@ from .Values.config and is still not extraEnv's to set.
 {{- end }}
 
 {{/*
+The annotations of the PKI's pod: with metrics.podAnnotations.enabled the three a Prometheus
+reads to find the metrics port, then podAnnotations, which win where they name the same key.
+*/}}
+{{- define "ee-eid-test-pki.podAnnotations" -}}
+{{- $annotations := dict }}
+{{- if .Values.metrics.podAnnotations.enabled }}
+{{- $annotations = dict "prometheus.io/scrape" "true" "prometheus.io/port" "8083" "prometheus.io/path" "/metrics" }}
+{{- end }}
+{{- toYaml (merge (deepCopy .Values.podAnnotations) $annotations) }}
+{{- end }}
+
+{{/*
 The pod-level security context of both pods. Everything but the ids is fixed: the Pod Security
 "restricted" profile is not a default that values can weaken.
 */}}

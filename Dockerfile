@@ -2,7 +2,7 @@
 # that serves CA certificates, CRLs and OCSP.
 #
 #   docker build -t ee-eid-test-pki .
-#   docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ee-eid-test-pki
+#   docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 -p 8083:8083 ee-eid-test-pki
 #
 # Bake different endpoint hostnames into the issued certs (e.g. a compose
 # service name) with:
@@ -89,6 +89,8 @@ RUN if [ -n "$APK_MIRROR" ]; then \
 COPY --from=builder --chown=101:101 /pki /pki
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY management/api/dispatch.sh /usr/local/bin/pki-api.cgi
+# The metrics served on :8083, run by nginx's njs module (part of the base image).
+COPY docker/metrics.js /usr/local/share/pki/metrics.js
 # /run/pki: the entry point's runtime state, the only other place it writes.
 RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/pki-api.cgi && \
     mkdir -p /run/pki && chown 101:101 /run/pki
@@ -107,7 +109,7 @@ ARG PKI_OCSP_BASE=http://host.docker.internal:8081
 ENV PKI_HTTP_BASE=${PKI_HTTP_BASE} \
     PKI_OCSP_BASE=${PKI_OCSP_BASE} \
     PKI_OUT=/pki/out
-EXPOSE 8080 8081 8082
+EXPOSE 8080 8081 8082 8083
 
 # The base image's `nginx` user, by number so that a runtime can see it is not root
 # (Kubernetes `runAsNonRoot`). Nothing listens below 1024 and nginx starts no workers under

@@ -5,6 +5,7 @@ Inside the cluster:
   CA certificates, CRLs, trust bundles  {{ include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "http") }}
   OCSP, one responder per CA            {{ include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "ocsp") }}/<ca>
   Management API                        {{ include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "management") }}
+  Metrics (Prometheus text format)      {{ include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "metrics") }}/metrics
 
 Certificates issued from now on name {{ include "ee-eid-test-pki.httpBase" . }} for their issuer's
 certificate and CRL and {{ include "ee-eid-test-pki.ocspBase" . }} for OCSP: whoever validates one has to

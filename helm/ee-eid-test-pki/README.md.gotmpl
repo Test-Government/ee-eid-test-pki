@@ -4,7 +4,7 @@ Chart version {{ template "chart.version" . }}. Kubernetes {{ template "chart.ku
 
 [ee-eid-test-pki](https://github.com/Test-Government/ee-eid-test-pki), a test PKI that
 reproduces the Estonian eID certificate hierarchies, on Kubernetes: one Deployment with one
-pod, one Service with three ports, a ServiceAccount. A test tool: maintained on a best-effort
+pod, one Service with four ports, a ServiceAccount. A test tool: maintained on a best-effort
 basis, no support promise, never for production. Its CA keys are public.
 
 Licence: MIT, the licence of the repository this chart is part of.
@@ -44,6 +44,7 @@ helm install pki ./helm/ee-eid-test-pki \
 | 8080 | `http` | CA certificates (`/certs/<ca>.crt`), CRLs (`/crl/<ca>.crl`), trust bundles (`/trust/`) |
 | 8081 | `ocsp` | one OCSP responder per CA (`/<ca>`) |
 | 8082 | `management` | the management API: issue, fetch and revoke identities, switch OCSP and CRLs off and on; Swagger UI at `/docs` |
+| 8083 | `metrics` | `GET /metrics`, Prometheus text format: see [Metrics](#metrics) |
 
 The install notes print the addresses, and `helm test pki` fetches the root trust bundle and
 calls the management API. What the image serves and accepts is described in
@@ -66,6 +67,41 @@ The image is configured by environment variables, and so is the chart:
   the pod.
 - A change of any of these is a change of the pod template: `helm upgrade` replaces the pod,
   and with it the PKI unless `/pki/out` is on a claim (see [One pod](#one-pod-and-what-it-forgets)).
+
+## Metrics
+
+The image serves its own metrics on port 8083, `GET /metrics`, in the Prometheus text format,
+whatever the values say. Two switches tell a Prometheus where they are; both are off by
+default and both may be on:
+
+```yaml
+metrics:
+  serviceMonitor:
+    enabled: true        # with the Prometheus Operator: a ServiceMonitor for the Service
+    labels:
+      release: <name>    # if that Prometheus selects its monitors by label
+  podAnnotations:
+    enabled: true        # without it: prometheus.io/scrape, /port and /path on the pod
+```
+
+A cluster without the Operator's CRDs refuses a ServiceMonitor: switch on only what the
+cluster has. `metrics.serviceMonitor.interval` and `scrapeTimeout` are empty by default, which
+leaves them to the Prometheus.
+
+| Metric | Labels | |
+|---|---|---|
+| `http_server_requests_seconds` (histogram) | `listener`, `method`, `uri`, `status` | every request on the three other ports: the rate is `_count`, the latency `_bucket`. `listener` is `http`, `ocsp` or `management`; `uri` is a template (`/crl/{ca}.crl`, `/cas/{ca}/leaves`), for OCSP the CA's own path (`/community-esteid2025`), `NOT_FOUND` for anything else |
+| `pki_ocsp_responder_seconds` (histogram) | `ca` | the part of an OCSP request spent at that CA's responder, waiting for it included. Each CA has one `openssl ocsp` process that answers one request at a time: when this grows and nginx's own share does not, that responder is the limit |
+| `pki_ocsp_responder_up`, `pki_ocsp_responder_starts_total` | `ca` | whether the responder runs, and how often it was started: a responder is restarted whenever its CA issues or revokes a certificate |
+| `pki_identities_issued` (gauge) | `ca` | identities the PKI holds, the baked samples included |
+| `process_cpu_seconds_total`, `process_resident_memory_bytes` | | all processes of the container together |
+| `pki_process_cpu_seconds_total`, `pki_process_resident_memory_bytes` | `process`, `ca` | the same by kind of process: `nginx`, `ocsp-responder` (per CA), `fcgiwrap`, `entrypoint`. A responder at one full CPU is a responder that cannot answer faster |
+
+The names, labels and buckets of `http_server_requests_seconds` and the two `process_`
+metrics are the same in every Test-Government mock. An outage switched on through the
+management API shows as `status="503"`, a responder that is down as `502`. The metrics port
+has no authentication and tells what the PKI was asked; it issues nothing.
+docs/docker.md, "Metrics", has the cost of the counting.
 
 ## Addresses in certificates
 
@@ -115,7 +151,7 @@ resolve there when the relying party is outside the cluster.
   not injected as environment variables.
 - The chart renders no Secret. The CA keys are in the image and in the repository: this is a
   test PKI, and nothing that trusts it may be reachable by anything that matters.
-- The pod speaks plain HTTP on all three ports.
+- The pod speaks plain HTTP on all four ports.
 
 ## Behind a registry mirror
 
@@ -144,7 +180,7 @@ image:
 
 ## Not in this chart
 
-No PersistentVolumeClaim (bring one), no Ingress, no NetworkPolicy, no metrics, no
-autoscaling, no PodDisruptionBudget: one pod of a test tool.
+No PersistentVolumeClaim (bring one), no Ingress, no NetworkPolicy, no alerting rules or
+dashboards, no autoscaling, no PodDisruptionBudget: one pod of a test tool.
 
 {{ template "chart.valuesSection" . }}
