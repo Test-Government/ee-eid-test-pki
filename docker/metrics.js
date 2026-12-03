@@ -133,6 +133,13 @@ function number(value) {
     return String(Math.round(value * 1e6) / 1e6);
 }
 
+// A bucket's bound as the other mocks' client library writes it ("1.0", not "1"): the label is
+// compared as text when series of several mocks are added up by le.
+function bound(value) {
+    const text = String(value);
+    return text.indexOf('.') < 0 ? text + '.0' : text;
+}
+
 function histogram(out, name, help, series) {
     out.push('# HELP ' + name + ' ' + help);
     out.push('# TYPE ' + name + ' histogram');
@@ -143,7 +150,7 @@ function histogram(out, name, help, series) {
         let count = 0;
         for (let i = 0; i < BUCKETS.length; i++) {
             count += one.buckets[i] || 0;
-            out.push(name + '_bucket{' + labels + ',le=' + label(BUCKETS[i]) + '} ' + count);
+            out.push(name + '_bucket{' + labels + ',le=' + label(bound(BUCKETS[i])) + '} ' + count);
         }
         count += one.buckets[BUCKETS.length] || 0;
         out.push(name + '_bucket{' + labels + ',le="+Inf"} ' + count);
@@ -262,7 +269,11 @@ function cpu(dict, items, found) {
             const kind = key.split('|')[1];
             // delete says which worker saw it go first, so it is added once.
             if (dict.delete(key)) {
-                dict.incr('d|' + kind, items[i][1], 0);
+                try {
+                    dict.incr('d|' + kind, items[i][1], 0);
+                } catch (e) {
+                    // A full zone: this scrape still answers, without what that process had used.
+                }
                 total[kind] = (total[kind] || 0) + items[i][1];
             }
         } else if (key.startsWith('d|')) {
@@ -272,7 +283,11 @@ function cpu(dict, items, found) {
     }
     const keys = Object.keys(live);
     for (let i = 0; i < keys.length; i++) {
-        dict.set(keys[i], live[keys[i]]);
+        try {
+            dict.set(keys[i], live[keys[i]]);
+        } catch (e) {
+            // A full zone: the scrape answers all the same.
+        }
     }
     return total;
 }
