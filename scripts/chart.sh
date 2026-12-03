@@ -9,6 +9,9 @@ cd "$(dirname "$0")/.."
 chart=helm/ee-eid-test-pki
 # The oldest Kubernetes the chart claims (kubeVersion in Chart.yaml) and a current one.
 kube_versions="1.25.0 1.35.0"
+# Where kubeconform finds the schema of the one custom resource the chart can render, the
+# Prometheus Operator's ServiceMonitor: the CRDs catalogue of datreeio, at a fixed commit.
+crd_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/a156431e79b70bc42c4a280a90abc1d5f1045e69/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 # What the gates render. A file missing from this list, or one too many in ci/, is an error.
 variants="default all-on minimal"
 
@@ -56,11 +59,15 @@ printf '%s\n' "$image_user"
 step "the chart's ports and paths are the entry point's"
 # The container ports of the Deployment, the Service's default ports, the paths the volumes are
 # mounted at and the probes' address, each against the line of the image that decides it.
-for port in 8080 8081 8082; do
+for port in 8080 8081 8082 8083; do
     grep -q "^    listen $port;" docker/entrypoint.sh || fail "docker/entrypoint.sh does not listen on $port"
     grep -q "containerPort: $port\$" "$chart/templates/deployment.yaml" || fail "the Deployment has no container port $port"
-    grep -Eq "^    (http|ocsp|management): $port\$" "$chart/values.yaml" || fail "values.yaml has no Service port $port"
+    grep -Eq "^    (http|ocsp|management|metrics): $port\$" "$chart/values.yaml" || fail "values.yaml has no Service port $port"
 done
+grep -q '^    location = /metrics {$' docker/entrypoint.sh || fail "docker/entrypoint.sh does not serve /metrics"
+grep -q '"prometheus.io/port" "8083" "prometheus.io/path" "/metrics"' "$chart/templates/_helpers.tpl" \
+    || fail "the pod annotations do not name port 8083 and /metrics"
+grep -q '^      path: /metrics$' "$chart/templates/servicemonitor.yaml" || fail "the ServiceMonitor does not scrape /metrics"
 grep -q '^RUN_DIR=/run/pki$' docker/entrypoint.sh || fail "docker/entrypoint.sh does not keep its runtime state in /run/pki"
 # shellcheck disable=SC2016 # the dollar is the entry point's, nothing is to expand
 grep -q '^PKI_OUT="${PKI_OUT:-/pki/out}"$' docker/entrypoint.sh || fail "docker/entrypoint.sh does not keep the PKI in /pki/out"
@@ -69,7 +76,7 @@ for path in /pki/out /run/pki /tmp; do
 done
 grep -q 'wget -qO- http://127.0.0.1:8082/health' Dockerfile || fail "the Dockerfile's HEALTHCHECK is not /health on 8082"
 grep -q '^  path: /health$' "$chart/values.yaml" || fail "values.yaml does not probe /health"
-printf '8080 8081 8082, /pki/out /run/pki /tmp, /health\n'
+printf '8080 8081 8082 8083, /pki/out /run/pki /tmp, /health, /metrics\n'
 
 step "ci/ holds the gate's overlays and nothing else"
 expected=$(for v in $variants; do printf '%s\n' "$chart/ci/$v-values.yaml"; done | sort)
@@ -104,17 +111,20 @@ for kube in $kube_versions; do
         step "helm template | kubeconform -strict, $variant, Kubernetes $kube"
         helm template gate "$chart" --namespace gate --kube-version "$kube" -f "$chart/ci/$variant-values.yaml" \
             > build/chart/rendered.yaml
-        kubeconform -strict -summary -kubernetes-version "$kube" -cache build/chart/schemas build/chart/rendered.yaml
+        kubeconform -strict -summary -kubernetes-version "$kube" -cache build/chart/schemas \
+            -schema-location default -schema-location "$crd_schemas" build/chart/rendered.yaml
         sed -n 's/^kind: //p' build/chart/rendered.yaml >> build/chart/kinds.txt
     done
 done
 
-step "the chart renders a Deployment, a Service, a ServiceAccount, the helm test Pod and no other kind"
-# Every variant taken together. A Secret, a ConfigMap, a claim or an object of a custom resource
-# type fails here until this line names it, and the chart's README with it.
+step "the chart renders a Deployment, a Service, a ServiceAccount, the helm test Pod, a ServiceMonitor and no other kind"
+# Every variant taken together. A Secret, a ConfigMap, a claim or an object of another custom
+# resource type fails here until this line names it, and the chart's README with it.
 kinds=$(sort -u build/chart/kinds.txt | tr '\n' ' ')
-[ "$kinds" = "Deployment Pod Service ServiceAccount " ] \
-    || fail "the variants render the kinds '$kinds', not 'Deployment Pod Service ServiceAccount '"
+[ "$kinds" = "Deployment Pod Service ServiceAccount ServiceMonitor " ] \
+    || fail "the variants render the kinds '$kinds', not 'Deployment Pod Service ServiceAccount ServiceMonitor '"
+helm template gate "$chart" --namespace gate -f "$chart/ci/default-values.yaml" | grep -q '^kind: ServiceMonitor$' \
+    && fail "the defaults render a ServiceMonitor: a cluster without the Prometheus Operator would refuse the chart"
 printf '%s\n' "$kinds"
 
 step "helm unittest"
@@ -154,7 +164,7 @@ tar -tzf build/chart/package/ee-eid-test-pki-*.tgz | sort > build/chart/package/
 if grep -E '^ee-eid-test-pki/(ci|tests)/|gotmpl' build/chart/package/files.txt; then
     fail "the package contains files .helmignore should keep out"
 fi
-for file in Chart.yaml values.yaml values.schema.json README.md templates/deployment.yaml templates/service.yaml templates/tests/test-connection.yaml; do
+for file in Chart.yaml values.yaml values.schema.json README.md templates/deployment.yaml templates/service.yaml templates/servicemonitor.yaml templates/tests/test-connection.yaml; do
     grep -qx "ee-eid-test-pki/$file" build/chart/package/files.txt || fail "the package lacks $file"
 done
 cat build/chart/package/files.txt

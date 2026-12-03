@@ -12,8 +12,8 @@ spec:
   type: {{ .Values.service.type }}
   ports:
     # One Service port per listener, each under its own name: http (CA certificates, CRLs, trust
-    # bundles), ocsp, management.
-    {{- range $name := list "http" "ocsp" "management" }}
+    # bundles), ocsp, management, metrics.
+    {{- range $name := list "http" "ocsp" "management" "metrics" }}
     - name: {{ $name }}
       port: {{ index $.Values.service.ports $name }}
       targetPort: {{ $name }}

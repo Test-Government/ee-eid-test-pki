@@ -7,3 +7,4 @@ services:
       - "8080:8080"   # HTTP: CA certs, CRLs, trust bundles
       - "8081:8081"   # OCSP responders
       - "8082:8082"   # Management API: issue/fetch/revoke, toggle OCSP/CRL
+      - "8083:8083"   # Metrics: GET /metrics, Prometheus text format

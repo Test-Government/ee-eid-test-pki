@@ -86,6 +86,7 @@ docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ghcr.io/test-government/e
 | 8080 | HTTP — CA certs (`/certs/<ca>.crt`, DER), CRLs (`/crl/<ca>.crl`), trust bundles (`/trust/`) |
 | 8081 | OCSP — one responder per CA (`/<ca>`), signing with the CA key; `OCSP_SIGNER=delegated` switches to a delegated responder certificate per CA |
 | 8082 | Management API (**test only**) — toggle OCSP/CRL, issue / fetch / revoke leaves; Swagger UI at `/docs`, spec at `/openapi.yaml` |
+| 8083 | Metrics — `GET /metrics`, Prometheus text format: requests and latency per endpoint and status, each OCSP responder, issued identities, CPU and memory ([docs/docker.md](docs/docker.md#metrics-port-8083)) |
 
 ## Kubernetes
 

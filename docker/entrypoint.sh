@@ -5,6 +5,7 @@
 #          signing with the CA key (OCSP_SIGNER=delegated: with that CA's delegated
 #          responder certificate)
 #   :8082  Management API — toggle OCSP/CRL, issue/fetch/revoke leaves
+#   :8083  Metrics — GET /metrics, Prometheus text format (docker/metrics.js, in nginx itself)
 #
 # Needs no privilege: the image runs it as uid 101 and no port is below 1024. It writes in
 # two places only, $PKI_OUT and $RUN_DIR, so both can be volumes under a read-only root
@@ -23,7 +24,7 @@ NGINX_CONF="$RUN_DIR/nginx.conf"
 FCGI_SOCK="$RUN_DIR/fcgiwrap.sock"
 FLAGS_OCSP="$RUN_DIR/flags/ocsp"   # <ca> or 'disabled' file -> that OCSP 503s
 FLAGS_CRL="$RUN_DIR/flags/crl"     # <ca> or 'disabled' file -> that CRL 503s
-OCSPD="$RUN_DIR/ocspd"             # responder <id>.pid / <id>.port / <id>.reload
+OCSPD="$RUN_DIR/ocspd"             # responder <id>.pid / <id>.port / <id>.reload / <id>.starts
 rm -rf "$RUN_DIR/flags" "$OCSPD" "$RUN_DIR/tmp" "$FCGI_SOCK"
 mkdir -p "$FLAGS_OCSP" "$FLAGS_CRL" "$OCSPD"
 
@@ -85,7 +86,10 @@ start_responder() {  # start_responder <id> <port>
     newpid=$!
     sleep 0.3
     if kill -0 "$newpid" 2>/dev/null; then
-      echo "$newpid" >"$OCSPD/$id.pid"; echo "$port" >"$OCSPD/$id.port"; return 0
+      echo "$newpid" >"$OCSPD/$id.pid"; echo "$port" >"$OCSPD/$id.port"
+      # How often this responder was started, for /metrics.
+      echo $(( $(cat "$OCSPD/$id.starts" 2>/dev/null || echo 0) + 1 )) >"$OCSPD/$id.starts"
+      return 0
     fi
     echo "[entrypoint] OCSP responder '$id' failed to bind :$port (attempt $i), retrying" >&2
     sleep 0.5
@@ -95,6 +99,7 @@ start_responder() {  # start_responder <id> <port>
 }
 
 ocsp_locations=""
+ocsp_ca_map=""   # request path -> CA id, for the metrics: only a CA that has a responder is a label
 port=9001
 for d in "$CA_DIR"/*/; do
   [ -d "$d" ] || continue
@@ -117,6 +122,8 @@ for d in "$CA_DIR"/*/; do
         if (-f $FLAGS_OCSP/$id)      { return 503; }
         proxy_pass http://127.0.0.1:$port/;
     }"
+  ocsp_ca_map+="
+    ~^/${id//./\\.}(/|\$) $id;"
   port=$((port + 1))
 done
 
@@ -169,6 +176,7 @@ spawn-fcgi -s "$FCGI_SOCK" -M 0666 -- "$FCGIWRAP" >/dev/null 2>&1 \
 # ---------------------------------------------------------------------------
 mkdir -p "$RUN_DIR/tmp"
 cat >"$NGINX_CONF" <<NGINX
+load_module /usr/lib/nginx/modules/ngx_http_js_module.so;
 worker_processes auto;
 error_log /dev/stderr notice;
 pid $RUN_DIR/nginx.pid;
@@ -187,14 +195,27 @@ fastcgi_temp_path     $RUN_DIR/tmp/fastcgi;
 uwsgi_temp_path       $RUN_DIR/tmp/uwsgi;
 scgi_temp_path        $RUN_DIR/tmp/scgi;
 
-log_format main '\$remote_addr - \$remote_user [\$time_local] "\$request" \$status \$body_bytes_sent "\$http_referer" "\$http_user_agent" "\$http_x_forwarded_for"';
+# Metrics (docker/metrics.js). \$pki_observe is always empty: every log format below ends with
+# it, so that writing a request's log line is what counts the request, with its final status
+# and times. A server or location with an access log of another format would not be counted.
+js_import pki_metrics from /usr/local/share/pki/metrics.js;
+js_shared_dict_zone zone=pki_metrics:4m type=number;
+js_set \$pki_observe pki_metrics.observe;
+js_var \$pki_run_dir $RUN_DIR;
+js_var \$pki_out_dir $PKI_OUT;
+map \$uri \$pki_ocsp_ca {
+    default "";$ocsp_ca_map
+}
+
+log_format main '\$remote_addr - \$remote_user [\$time_local] "\$request" \$status \$body_bytes_sent "\$http_referer" "\$http_user_agent" "\$http_x_forwarded_for"\$pki_observe';
+log_format management '\$remote_addr - \$remote_user [\$time_local] "\$request" \$status \$body_bytes_sent "\$http_referer" "\$http_user_agent"\$pki_observe';
 access_log /dev/stdout main;
 sendfile on;
 keepalive_timeout 65;
 
 # Targeted access logs for revocation endpoints (-> container stdout).
-log_format crl  '\$time_iso8601 [crl]  client=\$remote_addr ca=\$caid "\$request" status=\$status bytes=\$body_bytes_sent rt=\${request_time}s ua="\$http_user_agent"';
-log_format ocsp '\$time_iso8601 [ocsp] client=\$remote_addr method=\$request_method "\$request" status=\$status upstream=\$upstream_status bytes=\$body_bytes_sent rt=\${request_time}s';
+log_format crl  '\$time_iso8601 [crl]  client=\$remote_addr ca=\$caid "\$request" status=\$status bytes=\$body_bytes_sent rt=\${request_time}s ua="\$http_user_agent"\$pki_observe';
+log_format ocsp '\$time_iso8601 [ocsp] client=\$remote_addr method=\$request_method "\$request" status=\$status upstream=\$upstream_status bytes=\$body_bytes_sent rt=\${request_time}s\$pki_observe';
 
 # HTTP: CA certificates, CRLs, trust bundles
 server {
@@ -243,7 +264,7 @@ server {
     listen 8082;
     server_name _;
     client_max_body_size 8m;
-    access_log /dev/stdout;
+    access_log /dev/stdout management;
     absolute_redirect off;   # /docs -> /docs/ stays port-agnostic (host port may be mapped)
 
     # OpenAPI spec + Swagger UI (static, same-origin as the API).
@@ -264,6 +285,19 @@ server {
         fastcgi_param SCRIPT_NAME "";
         fastcgi_param PATH_INFO \$uri;
     }
+}
+
+# Metrics: what the three listeners above have answered, the processes, the identities held.
+# No authentication, as everything here; its own requests are neither logged nor counted.
+server {
+    listen 8083;
+    server_name _;
+    access_log off;
+
+    location = /metrics {
+        js_content pki_metrics.render;
+    }
+    location / { return 404; }
 }
 }
 NGINX

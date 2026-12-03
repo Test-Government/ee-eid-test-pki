@@ -1,5 +1,5 @@
 # The sections are fixed so that a later value has a place without a rename: names, image,
-# the PKI's configuration, service, probes, resources, security, volumes, placement,
+# the PKI's configuration, service, metrics, probes, resources, security, volumes, placement,
 # pass-throughs, tests. docs/docker.md of the repository is the reference for the image.
 
 # -- Replaces the chart name in object names and labels.
@@ -63,6 +63,9 @@ service:
     # -- Service port of the management API. The container listens on 8082. The API has no
     # authentication: whoever reaches it issues and revokes certificates and gets their keys.
     management: 8082
+    # -- Service port of the metrics (`GET /metrics`, Prometheus text format). The container
+    # listens on 8083.
+    metrics: 8083
   nodePorts:
     # -- Fixed node port of `http`, used only when `type` is `NodePort`; empty lets the cluster choose.
     http: null
@@ -70,8 +73,31 @@ service:
     ocsp: null
     # -- Fixed node port of `management`, as `http`.
     management: null
+    # -- Fixed node port of `metrics`, as `http`.
+    metrics: null
   # -- Annotations of the Service.
   annotations: {}
+
+# The image serves its metrics whatever is set here: these two switches only tell a Prometheus
+# where they are. Both are off by default, and both may be on.
+metrics:
+  serviceMonitor:
+    # -- Render a ServiceMonitor (`monitoring.coreos.com/v1`) for the Service's `metrics` port.
+    # For a cluster with the Prometheus Operator: without its CRDs the object is refused.
+    enabled: false
+    # -- How often Prometheus scrapes, as a Prometheus duration (`15s`). Empty: the default of
+    # that Prometheus.
+    interval: ""
+    # -- How long one scrape may take, as a Prometheus duration. Empty: the default of that
+    # Prometheus.
+    scrapeTimeout: ""
+    # -- Extra labels of the ServiceMonitor, for a Prometheus that selects its monitors by label
+    # (`release: <name>` with kube-prometheus-stack).
+    labels: {}
+  podAnnotations:
+    # -- Put `prometheus.io/scrape`, `prometheus.io/port` and `prometheus.io/path` on the PKI's
+    # pod, for a Prometheus that finds its targets by these annotations (no operator needed).
+    enabled: false
 
 serviceAccount:
   # -- Create a ServiceAccount for the pod. It has no role and its token is not mounted.

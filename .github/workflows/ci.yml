@@ -52,7 +52,7 @@ jobs:
         run: |
           docker run -d --name eidpki \
             --cap-drop ALL --security-opt no-new-privileges \
-            -p 8080:8080 -p 8081:8081 -p 8082:8082 \
+            -p 8080:8080 -p 8081:8081 -p 8082:8082 -p 8083:8083 \
             ee-eid-test-pki:ci
 
       - name: Wait for readiness
@@ -100,7 +100,7 @@ jobs:
         run: |
           docker run -d --name eidpki-delegated -e OCSP_SIGNER=delegated \
             --cap-drop ALL --security-opt no-new-privileges \
-            -p 18080:8080 -p 18081:8081 -p 18082:8082 \
+            -p 18080:8080 -p 18081:8081 -p 18082:8082 -p 18083:8083 \
             ee-eid-test-pki:ci
           ready=0
           for i in $(seq 1 30); do
@@ -114,7 +114,7 @@ jobs:
           fi
           docker cp eidpki-delegated:/pki/out ./pki-out-delegated
           SMOKE_OCSP_SIGNER=delegated bash docker/smoke-test.sh ./pki-out-delegated \
-            http://localhost:18080 http://localhost:18081 http://localhost:18082
+            http://localhost:18080 http://localhost:18081 http://localhost:18082 http://localhost:18083
 
       # A value that is neither `ca` nor `delegated` must stop the container, not pick a mode.
       - name: Unknown OCSP_SIGNER value stops the container

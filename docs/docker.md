@@ -8,6 +8,7 @@ consuming project's truststore keeps working across restarts) and serves it:
 | 8080 | HTTP | `/certs/<ca>.crt` (caIssuers, **DER**), `/crl/<ca>.crl`, `/trust/` (`community-roots.pem`, `community-cas.pem`), `/` (index) |
 | 8081 | OCSP | `/<ca>` — one responder per CA (e.g. `/community-esteid2025`, `/community-esteid2018`), see [OCSP responder certificates](#ocsp-responder-certificates) |
 | 8082 | HTTP | Management API: toggle OCSP/CRL, issue/fetch/revoke leaves — see [Management API](#management-api-port-8082) |
+| 8083 | HTTP | `/metrics`, Prometheus text format — see [Metrics](#metrics-port-8083) |
 
 `<ca>` is a CA id. All ids/filenames/paths carry a **`community-`** prefix so they never
 clash with a client's real Estonian CA files: `community-eegovca2025`,
@@ -47,7 +48,7 @@ older one.
 
 ```bash
 docker build -t ee-eid-test-pki .
-docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 ee-eid-test-pki
+docker run --rm -p 8080:8080 -p 8081:8081 -p 8082:8082 -p 8083:8083 ee-eid-test-pki
 # or:
 docker compose up --build
 ```
@@ -460,6 +461,75 @@ status, proxied-responder status, bytes, timing):
 The per-CA responder process logs only startup and errors (tagged `[ocsp:<ca>]`), not each
 request/response. Requests to `/certs`, `/trust` and `/` use nginx's default combined access
 log.
+
+## Metrics (port 8083)
+
+`GET /metrics` answers in the Prometheus text format, always and without authentication. nginx
+counts and serves them itself (`docker/metrics.js`, run by the njs module of the base image):
+there is no exporter process and nothing to switch on.
+
+```bash
+curl -s http://localhost:8083/metrics
+```
+
+| Metric | Type | Labels | What |
+|---|---|---|---|
+| `http_server_requests_seconds` | histogram | `listener`, `method`, `uri`, `status` | every request on ports 8080, 8081 and 8082, with the time nginx took for it. The request rate is `_count`, the latency `_bucket` and `_sum` |
+| `pki_ocsp_responder_seconds` | histogram | `ca` | the part of an OCSP request spent at that CA's responder, waiting for it included |
+| `pki_ocsp_responder_up` | gauge | `ca` | 1 while the CA's responder process runs |
+| `pki_ocsp_responder_starts_total` | counter | `ca` | times the responder was started: once with the container, again after every certificate its CA issued and every status change |
+| `pki_identities_issued` | gauge | `ca` | identities the PKI holds under that issuing CA, the baked samples included |
+| `process_cpu_seconds_total` | counter | | CPU time of all processes of the container together (the control group's figure, so short-lived processes are in it) |
+| `process_resident_memory_bytes` | gauge | | resident memory of all processes together; a page two processes share is counted twice |
+| `pki_process_cpu_seconds_total` | counter | `process`, `ca` | CPU time by kind of long-lived process: `nginx`, `ocsp-responder` (one per `ca`), `fcgiwrap`, `entrypoint`. It does not go back when a responder is restarted |
+| `pki_process_resident_memory_bytes` | gauge | `process`, `ca` | resident memory by kind of process |
+
+The labels of `http_server_requests_seconds`:
+
+- `listener`: `http` (8080), `ocsp` (8081) or `management` (8082). Requests for `/metrics`
+  itself are not counted.
+- `uri`: a template, never the path as it was asked. `/`, `/certs/{ca}.crt`, `/crl/{ca}.crl`,
+  `/trust/{file}` on `http`; the CA's own path on `ocsp` (`/community-esteid2025`; a `GET`
+  with the request in its path is counted under its CA); the API's routes on `management`
+  (`/cas/{ca}/leaves`, `/cas/{ca}/leaves/{code}/{type}.p12`, …); `NOT_FOUND` for every other
+  path.
+- `status`: the status the client got. An outage switched on through the management API is
+  `503`, a responder that is not running `502`.
+- `method`: the request method, `OTHER` for one that is not a common HTTP method.
+
+The buckets are 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 and 60 seconds.
+nginx measures in milliseconds. The names, labels and buckets of
+`http_server_requests_seconds`, and `process_cpu_seconds_total` and
+`process_resident_memory_bytes`, are the same in every Test-Government mock, so that one
+dashboard reads all of them.
+
+**Reading the OCSP responders.** Each CA has one `openssl ocsp` process, and it answers one
+request at a time. Under load on one CA the time in `pki_ocsp_responder_seconds{ca=…}` grows
+while nginx's own share (`http_server_requests_seconds` less that) stays flat, and
+`rate(pki_process_cpu_seconds_total{process="ocsp-responder",ca=…}[1m])` approaches 1: that
+responder is the limit, whatever the rest of the container does. A responder is also restarted
+after each certificate its CA issues: requests that arrive in that moment are `502`, and
+`pki_ocsp_responder_starts_total` says how often it happened.
+
+**What the counting costs.** A request is counted when nginx writes its access log line, by a
+few additions in shared memory.
+Measured once, roughly, inside a container of the image (3 CPUs, a machine
+shared with other builds; four `curl` processes, each 5,000 requests on one kept-alive
+connection, three rounds, the image started twice with the counting and twice with
+`$pki_observe` taken out of the log formats):
+
+| Requests | With the counting | Without |
+|---|---|---|
+| OCSP `POST` to one CA | 490 to 1,050 per second | 530 to 1,110 per second |
+| `GET` of a CRL (a static file) | 2,500 to 4,000 per second | 2,500 to 6,700 per second |
+
+For OCSP the two do not differ beyond the spread between rounds: the single responder process
+of the CA decides the rate, not nginx. For a static file, where nginx is all there is, the
+counting may cost up to a quarter at several thousand requests per second; the spread of this
+measurement does not allow a closer figure.
+
+What a scrape reads at that moment: `/proc` of the container's processes and the entries of
+the leaf directories (one directory read per issuing CA, whatever the number of identities).
 
 ## Management API (port 8082)
 

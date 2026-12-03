@@ -3,7 +3,7 @@
   "title": "Values of the ee-eid-test-pki chart",
   "type": "object",
   "additionalProperties": false,
-  "required": ["image", "urls", "config", "replicaCount", "service", "serviceAccount", "probes", "security", "volumes", "tests"],
+  "required": ["image", "urls", "config", "replicaCount", "service", "metrics", "serviceAccount", "probes", "security", "volumes", "tests"],
   "definitions": {
     "digest": {"type": "string", "pattern": "^$|^sha256:[a-f0-9]{64}$"},
     "tag": {
@@ -16,6 +16,11 @@
     "port": {"type": "integer", "minimum": 1, "maximum": 65535},
     "nodePort": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
     "id": {"type": ["integer", "null"], "minimum": 1},
+    "duration": {
+      "type": "string",
+      "pattern": "^$|^([0-9]+(ms|s|m|h))+$",
+      "description": "A Prometheus duration (15s, 1m30s), or empty for that Prometheus's default."
+    },
     "quantity": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|Ki|M|Mi|G|Gi|T|Ti)?$"},
     "sizeLimit": {
       "type": "object",
@@ -105,11 +110,12 @@
         "ports": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["http", "ocsp", "management"],
+          "required": ["http", "ocsp", "management", "metrics"],
           "properties": {
             "http": {"$ref": "#/definitions/port"},
             "ocsp": {"$ref": "#/definitions/port"},
-            "management": {"$ref": "#/definitions/port"}
+            "management": {"$ref": "#/definitions/port"},
+            "metrics": {"$ref": "#/definitions/port"}
           }
         },
         "nodePorts": {
@@ -118,10 +124,35 @@
           "properties": {
             "http": {"$ref": "#/definitions/nodePort"},
             "ocsp": {"$ref": "#/definitions/nodePort"},
-            "management": {"$ref": "#/definitions/nodePort"}
+            "management": {"$ref": "#/definitions/nodePort"},
+            "metrics": {"$ref": "#/definitions/nodePort"}
           }
         },
         "annotations": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["serviceMonitor", "podAnnotations"],
+      "properties": {
+        "serviceMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "interval": {"$ref": "#/definitions/duration"},
+            "scrapeTimeout": {"$ref": "#/definitions/duration"},
+            "labels": {"type": "object", "additionalProperties": {"type": "string"}}
+          }
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {"enabled": {"type": "boolean"}}
+        }
       }
     },
     "serviceAccount": {

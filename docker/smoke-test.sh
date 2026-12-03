@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Smoke-test a running eid-test-pki container's HTTP + CRL + OCSP + API endpoints.
-#   smoke-test.sh <out-dir> [http-base] [ocsp-base] [api-base]
+# Smoke-test a running eid-test-pki container's HTTP + CRL + OCSP + API + metrics endpoints.
+#   smoke-test.sh <out-dir> [http-base] [ocsp-base] [api-base] [metrics-base]
 #   SMOKE_OCSP_SIGNER=delegated  the container runs with OCSP_SIGNER=delegated (default: ca)
 # <out-dir> is a copy of the container's /pki/out (docker cp eidpki:/pki/out <dir>),
 # needed because OCSP/verify require the container's own CA + leaf certs.
@@ -8,10 +8,11 @@
 # so run it against a FRESH container.
 set -uo pipefail   # deliberately no -e: this script tallies pass/fail itself and must run every check
 
-OUT="${1:?usage: smoke-test.sh <out-dir> [http-base] [ocsp-base] [api-base]}"
+OUT="${1:?usage: smoke-test.sh <out-dir> [http-base] [ocsp-base] [api-base] [metrics-base]}"
 HTTP="${2:-http://localhost:8080}"
 OCSP="${3:-http://localhost:8081}"
 API="${4:-http://localhost:8082}"
+METRICS="${5:-http://localhost:8083}"
 cd "$OUT"
 
 CAS=(community-eegovca2025 community-esteid2025 community-eegovca2018 community-esteid2018 \
@@ -210,6 +211,56 @@ done
 openssl pkcs12 -in /tmp/mid-sign.p12 -nocerts -nodes -passin pass:test >/tmp/mid-sign.key.pem 2>/dev/null
 grep -q "PRIVATE KEY" /tmp/mid-sign.key.pem 2>/dev/null \
   && ok "Mobile-ID sign .p12 carries the private key" || bad "Mobile-ID sign .p12 carries the private key"
+
+echo "=== Metrics (:8083) ==="
+# After everything above, so that there is something to read: the names every Test-Government
+# mock serves, then the PKI's own. A series is looked up by its whole label set.
+scrape() { curl -fsS "$METRICS/metrics" -o /tmp/metrics.txt 2>/dev/null; }
+value() { grep -F -- "$1 " /tmp/metrics.txt | head -1 | awk '{ print $NF }'; }   # value <name{labels}>
+if scrape && grep -q '^# TYPE http_server_requests_seconds histogram$' /tmp/metrics.txt; then
+  ok "GET /metrics (Prometheus text format)"
+else
+  bad "GET /metrics (Prometheus text format)"
+fi
+for name in http_server_requests_seconds_bucket http_server_requests_seconds_sum http_server_requests_seconds_count \
+            pki_ocsp_responder_seconds_bucket process_cpu_seconds_total process_resident_memory_bytes \
+            pki_process_cpu_seconds_total pki_identities_issued; do
+  grep -q "^${name}[{ ]" /tmp/metrics.txt && ok "metrics: $name" || bad "metrics: $name"
+done
+# One OCSP request (openssl posts it) moves the request count of its CA by one, and the count of
+# what its responder answered with it.
+MC=community-esteid2018
+series="http_server_requests_seconds_count{listener=\"ocsp\",method=\"POST\",uri=\"/$MC\",status=\"200\"}"
+before="$(value "$series")"; rbefore="$(value "pki_ocsp_responder_seconds_count{ca=\"$MC\"}")"
+openssl ocsp -issuer "ca/$MC/$MC.crt" -serial 1 -url "$OCSP/$MC" -CAfile trust/community-cas.pem -no_nonce >/dev/null 2>&1
+scrape
+after="$(value "$series")"; rafter="$(value "pki_ocsp_responder_seconds_count{ca=\"$MC\"}")"
+[ -n "$before" ] && [ "$after" = "$((before + 1))" ] \
+  && ok "an OCSP request is counted once ($before -> $after)" || bad "an OCSP request is counted once (${before:-none} -> ${after:-none})"
+[ -n "$rbefore" ] && [ "$rafter" = "$((rbefore + 1))" ] \
+  && ok "and once at its responder ($rbefore -> $rafter)" || bad "and once at its responder (${rbefore:-none} -> ${rafter:-none})"
+# The outage made above is there by its status, with no time at the responder behind it.
+[ -n "$(value "http_server_requests_seconds_count{listener=\"ocsp\",method=\"GET\",uri=\"/$CA\",status=\"503\"}")" ] \
+  && ok "the OCSP outage is counted as status 503" || bad "the OCSP outage is counted as status 503"
+# The uri label is a template: a GET with the request in its path is its CA's, a path of no CA
+# is NOT_FOUND, and neither path is a label.
+curl -s -o /dev/null "$OCSP/$MC/c21va2UtdGVzdA"; curl -s -o /dev/null "$OCSP/smoke-no-such-ca/x"
+scrape
+grep -q "listener=\"ocsp\",method=\"GET\",uri=\"/$MC\"" /tmp/metrics.txt \
+  && grep -q 'listener="ocsp",method="GET",uri="NOT_FOUND",status="404"' /tmp/metrics.txt \
+  && ! grep -q 'c21va2UtdGVzdA\|smoke-no-such-ca' /tmp/metrics.txt \
+  && ok "request paths fold into templates" || bad "request paths fold into templates"
+[ "$(value "http_server_requests_seconds_count{listener=\"management\",method=\"POST\",uri=\"/cas/{ca}/leaves\",status=\"201\"}")" = 2 ] \
+  && ok "the two issues are counted under their route" || bad "the two issues are counted under their route"
+# What the PKI holds: the baked identity of that CA and the one issued above.
+[ "$(value "pki_identities_issued{ca=\"$CA\"}")" = 2 ] \
+  && ok "pki_identities_issued: 2 under $CA" || bad "pki_identities_issued: 2 under $CA (got: $(value "pki_identities_issued{ca=\"$CA\"}"))"
+up="$(grep -c '^pki_ocsp_responder_up{.*} 1$' /tmp/metrics.txt)"
+[ "$up" = "${#CAS[@]}" ] && ok "all ${#CAS[@]} responders are up" || bad "all ${#CAS[@]} responders are up (got: $up)"
+# Issuing and revoking restarted that CA's responder; its CPU time must not have gone back to 0
+# with the process, and the start is counted.
+starts="$(value "pki_ocsp_responder_starts_total{ca=\"$CA\"}")"
+[ "${starts:-0}" -ge 2 ] && ok "responder restarts are counted ($starts starts of $CA)" || bad "responder restarts are counted (got: ${starts:-none})"
 
 echo
 echo "RESULT: $pass passed, $fail failed"
