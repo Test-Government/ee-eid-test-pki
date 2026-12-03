@@ -250,12 +250,22 @@ grep -q "listener=\"ocsp\",method=\"GET\",uri=\"/$MC\"" /tmp/metrics.txt \
   && grep -q 'listener="ocsp",method="GET",uri="NOT_FOUND",status="404"' /tmp/metrics.txt \
   && ! grep -q 'c21va2UtdGVzdA\|smoke-no-such-ca' /tmp/metrics.txt \
   && ok "request paths fold into templates" || bad "request paths fold into templates"
+# The bounds as the other mocks write them.
+grep -q 'http_server_requests_seconds_bucket{.*le="0.005"}' /tmp/metrics.txt \
+  && grep -q 'http_server_requests_seconds_bucket{.*le="1.0"}' /tmp/metrics.txt \
+  && grep -q 'http_server_requests_seconds_bucket{.*le="60.0"}' /tmp/metrics.txt \
+  && ok "bucket bounds are written 0.005 … 1.0 … 60.0" || bad "bucket bounds are written 0.005 … 1.0 … 60.0"
 [ "$(value "http_server_requests_seconds_count{listener=\"management\",method=\"POST\",uri=\"/cas/{ca}/leaves\",status=\"201\"}")" = 2 ] \
   && ok "the two issues are counted under their route" || bad "the two issues are counted under their route"
 # What the PKI holds: the baked identity of that CA and the one issued above.
 [ "$(value "pki_identities_issued{ca=\"$CA\"}")" = 2 ] \
   && ok "pki_identities_issued: 2 under $CA" || bad "pki_identities_issued: 2 under $CA (got: $(value "pki_identities_issued{ca=\"$CA\"}"))"
-up="$(grep -c '^pki_ocsp_responder_up{.*} 1$' /tmp/metrics.txt)"
+# The issue above restarted that CA's responder, which is gone for a moment: asked until it is back.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  up="$(grep -c '^pki_ocsp_responder_up{.*} 1$' /tmp/metrics.txt)"
+  [ "$up" = "${#CAS[@]}" ] && break
+  sleep 0.5; scrape
+done
 [ "$up" = "${#CAS[@]}" ] && ok "all ${#CAS[@]} responders are up" || bad "all ${#CAS[@]} responders are up (got: $up)"
 # Issuing and revoking restarted that CA's responder; its CPU time must not have gone back to 0
 # with the process, and the start is counted.
