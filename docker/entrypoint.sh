@@ -36,12 +36,31 @@ case "$OCSP_SIGNER" in
   *) echo "[entrypoint] ERROR: OCSP_SIGNER must be 'ca' or 'delegated', not '$OCSP_SIGNER'" >&2; exit 1 ;;
 esac
 
+# What CRL_REISSUE_ON_START may be, checked like OCSP_SIGNER: before the PKI is touched.
+CRL_REISSUE_ON_START="${CRL_REISSUE_ON_START:-1}"
+case "$CRL_REISSUE_ON_START" in
+  0|1) ;;
+  *) echo "[entrypoint] ERROR: CRL_REISSUE_ON_START must be '1' or '0', not '$CRL_REISSUE_ON_START'" >&2; exit 1 ;;
+esac
+
 # Regenerate the PKI if it is missing (e.g. an empty volume was mounted) or if
 # REGENERATE=1 is set. Baked material is used as-is otherwise, so CA certs stay
 # stable across restarts (truststores in consuming projects keep working).
+# The CRLs are the exception: a baked CRL is as old as the image and expires a week after the
+# build, so every CA's CRL is issued anew at each start, before anything serves it. The CA keys
+# and certificates are not touched. A CA whose CRL cannot be issued keeps the one it has.
+# CRL_REISSUE_ON_START=0 leaves the CRLs as they are, for a test that needs an old one.
 if [ "${REGENERATE:-0}" = "1" ] || [ ! -d "$CA_DIR" ]; then
   echo "[entrypoint] generating PKI..."
   bash /pki/scripts/build-all.sh
+elif [ "$CRL_REISSUE_ON_START" = 1 ]; then
+  echo "[entrypoint] issuing every CA's CRL anew..."
+  for d in "$CA_DIR"/*/; do
+    [ -f "$d/ca.cnf" ] || continue
+    id="$(basename "$d")"
+    crl_out="$(cd "$PKI_OUT" && bash /pki/scripts/gen-crl.sh "$id" 2>&1)" \
+      || echo "[entrypoint] WARN: the CRL of '$id' could not be issued anew; the one it has is served: $(printf '%s' "$crl_out" | tail -1)" >&2
+  done
 fi
 
 # ---------------------------------------------------------------------------

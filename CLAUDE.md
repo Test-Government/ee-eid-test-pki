@@ -85,7 +85,8 @@ the PEM (via `annotate_cert` in `lib/common.sh`); readers ignore text before the
 `docker build -t ee-eid-test-pki .` produces a self-contained image that bakes the PKI at
 build time and serves it: HTTP on **8080** (`/certs/<ca>.crt`, `/crl/<ca>.crl`, `/trust/`),
 OCSP on **8081** (`/<ca>`, one responder per CA), and a management API on **8082** (nginx →
-fcgiwrap → `management/api/dispatch.sh`: toggle OCSP/CRL, issue/fetch/revoke leaves), and
+fcgiwrap → `management/api/dispatch.sh`: toggle OCSP/CRL, issue/fetch/revoke leaves, issue a CRL
+anew), and
 metrics on **8083** (`/metrics`, Prometheus text format, from `docker/metrics.js` run by
 nginx's njs module: a request is counted when its access log line is written, so every
 `log_format` ends with `$pki_observe`). CRL and
@@ -93,7 +94,8 @@ OCSP requests are logged to stdout (custom `crl`/`ocsp` nginx log formats). Endp
 baked into certs come from `PKI_HTTP_BASE` / `PKI_OCSP_BASE` (default `host.docker.internal`),
 overridable at **build** time (`--build-arg`) or **run** time (`-e … -e REGENERATE=1`); an
 override applies to newly-issued leaves only (pinned CA certs keep their frozen URLs — see
-`docs/docker.md`). Smoke test: `docker/smoke-test.sh <dir-with-copied-/pki/out>`.
+`docs/docker.md`). Every CA's CRL is issued anew at each start (`CRL_REISSUE_ON_START`, default
+`1`): a baked one would be as old as the image. Smoke test: `docker/smoke-test.sh <dir-with-copied-/pki/out>`.
 `docker-compose.yml` runs it standalone. The container runs as uid 101 with no capability and
 writes only under `/pki/out` and `/run/pki` (the entry point renders the whole nginx
 configuration there); CI starts it with every capability dropped. Keep it that way: no

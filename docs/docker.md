@@ -139,6 +139,7 @@ Dockerfile passes only the arguments it declares.
 | `PKI_OCSP_BASE` | `http://host.docker.internal:8081` | build, run | base of the OCSP URLs, as `PKI_HTTP_BASE` |
 | `FRESH_CA` | unset | build, run | `1` = mint a new CA set instead of adopting the pinned one. It acts when the PKI is generated: at build, or at start with `REGENERATE=1` or an empty `/pki/out` |
 | `REGENERATE` | `0` | run | `1` = run `build-all.sh` at every start: the CAs are adopted again (or minted, with `FRESH_CA=1`), the sample leaves are issued again (same keys, new certificates and serial numbers; the earlier ones stay valid in the CA's index), CRLs and trust bundles are rewritten. Leaves issued otherwise are kept. Without it the PKI is generated at start only when `/pki/out/ca` is missing (an empty volume) |
+| `CRL_REISSUE_ON_START` | `1` | run | `1` = every CA's CRL is issued anew at each start, before anything serves it: new `thisUpdate`, `nextUpdate` seven days later, the next CRL number, the same revoked entries. A baked CRL is as old as the image and expires a week after its build. `0` = the CRLs stay as they are, for a test that needs an old one; any other value stops the container. A container that keeps running does not issue them again by itself: `POST /crl` of the management API does |
 | `SMARTID_SAMPLE` | `0` | run | `1` = the generation also issues the two Smart-ID sample identities (RSA-6144, slow). Not a build argument, so it needs `REGENERATE=1` or an empty `/pki/out` |
 | `SMARTID_KEY_BITS` | `6144` | run | RSA key size of Smart-ID leaves, read whenever one is issued; `2048` for speed. Not a build argument |
 | `PERSON_C` | `EE` | per command | country of a leaf: subject `C` and the `PNO<CC>-` prefix. For `gen-leaf.sh` / `gen-p12.sh` (`docker exec -e PERSON_C=LT …`); the management API sets it from `?country=` |
@@ -555,6 +556,7 @@ disabled comes from those endpoints on 8080/8081, not this API). JSON errors are
 | `GET /ocsp` · `GET /crl` | — | availability status |
 | `PUT /ocsp` · `PUT /crl` | `{"enabled":false}` | global outage toggle (**503** when disabled) |
 | `PUT /cas/{ca}/ocsp` · `PUT /cas/{ca}/crl` | `{"enabled":false}` | per-CA outage toggle |
+| `POST /crl` · `POST /cas/{ca}/crl` | — | issue the CRL anew, every CA's or one CA's (a root has one too): new `thisUpdate` and `nextUpdate`, the next CRL number, the same revoked entries. JSON answers `{ca, crlNumber, thisUpdate, nextUpdate}`, for every CA under `reissued` |
 | `GET /leaves` `[?ca=ID]` | — | list leaves (JSON adds subject, serial, notAfter, status) |
 | `GET /cas/{ca}/leaves` | — | list a CA's leaves |
 | `POST /cas/{ca}/leaves` | `{"code","surname","given","type","email"?}` | issue an identity (`type` = `auth`/`sign`/`both`) |

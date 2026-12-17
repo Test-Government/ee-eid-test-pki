@@ -89,6 +89,23 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AvailabilityResult" }
         "400": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Issue every CA's CRL anew
+      description: >
+        Each CRL gets a new `thisUpdate`, a `nextUpdate` seven days later and the next CRL
+        number. The revoked entries are unchanged. The container does this itself at every
+        start (`CRL_REISSUE_ON_START`); this is the same on demand, for a container that has
+        run for days. A CRL whose serving is switched off is issued all the same.
+        Every CA is tried: when one fails the answer is 500 and names it, and the others have
+        their new CRL.
+      operationId: reissueCrls
+      responses:
+        "200":
+          description: the CRLs as they are now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CrlList" }
+        "500": { $ref: "#/components/responses/Error" }
 
   /cas/{ca}/ocsp:
     put:
@@ -119,6 +136,19 @@ paths:
               schema: { $ref: "#/components/schemas/AvailabilityResult" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Issue one CA's CRL anew
+      description: As `POST /crl`, for one CA. A root has a CRL as well.
+      operationId: reissueCaCrl
+      parameters: [ { $ref: "#/components/parameters/Ca" } ]
+      responses:
+        "200":
+          description: the CRL as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Crl" }
+        "404": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
 
   /leaves:
     get:
@@ -347,6 +377,19 @@ components:
         service: { type: string, enum: [ocsp, crl] }
         globalDisabled: { type: boolean }
         disabledCas: { type: array, items: { type: string } }
+    Crl:
+      type: object
+      required: [ca, crlNumber, thisUpdate, nextUpdate]
+      properties:
+        ca: { type: string }
+        crlNumber: { type: string, description: "the CRL number, hexadecimal", pattern: "^[0-9A-Fa-f]+$" }
+        thisUpdate: { type: string, format: date-time }
+        nextUpdate: { type: string, format: date-time }
+    CrlList:
+      type: object
+      required: [reissued]
+      properties:
+        reissued: { type: array, items: { $ref: "#/components/schemas/Crl" } }
     AvailabilityResult:
       allOf:
         - { $ref: "#/components/schemas/Availability" }

@@ -52,6 +52,29 @@ isikukood / `serialNumber`, `userCertificate;binary`). Planned as a **separate c
 sync with the same reload-trigger pattern the OCSP responder already uses. Requires a
 DN/DIT/schema fidelity-mapping section in [`docs/real-world-pki.md`](real-world-pki.md) first.
 
+### Current CRLs: re-issue periodically
+**Done.** A container issues every CA's CRL anew at each start (`CRL_REISSUE_ON_START`, default
+`1`), and `POST /crl` / `POST /cas/{ca}/crl` of the management API do the same on demand.
+`gen-crl.sh` takes a per-CA `flock`, so two callers never write one CRL at once. Before, a
+container served the CRLs of its image's build, formally expired a week after it; TARA-Login,
+which accepts revocation data at most 24 h old, rejected them (seen 2026-12-14, image
+`sha-9d69af2`).
+
+**Open.** A container that keeps running still serves a CRL as old as its start, or its last
+status change, or its last `POST /crl`: after 24 h TARA-Login rejects it again, after seven days
+it is expired. Two ways, not decided:
+- a loop in the entrypoint next to `ocsp_reloader` (`CRL_REISSUE_INTERVAL`, default `12h`, `0`
+  off): works for `docker run` and compose as well, nothing to install;
+- a Kubernetes CronJob of the chart that calls `POST /crl`: visible and scheduled in the
+  cluster, but Kubernetes only, and one more pod and image.
+
+**Known limits.**
+- The lock covers CRL generation, not the API's multi-step index change (`_idx_set`): a re-issue
+  can publish a CRL that misses a status change being written at that moment; the status
+  handler's own `gen-crl.sh` call replaces it right after.
+- `flock` does not serialise pods that share a volume; the chart's default is one replica.
+- Consumers get the change only with a new image tag.
+
 ## Planned — management console
 
 ### Management API backend
