@@ -19,6 +19,8 @@ revocation-endpoint outages.
   ships chain B's CAs but no baked Smart-ID identities.
 - **Mobile-ID** family complete — SK `ROOT G1E` with `EID-Q 2021E`, EC P-256 leaves, built to the profile of the
   certificates SK DEMO issues. A sample identity is baked into the default image.
+  The legacy issuer `EID-SK 2016` under `EE Certification Centre Root CA` (RSA CAs, EC P-256 leaves) is there
+  too, built to the profile of a production certificate.
 
 Our CAs use a neutral `O=EE eID Community Test PKI` identity and a `COMMUNITY` / `community-`
 naming prefix so they never collide with the real production/test CAs.

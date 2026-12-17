@@ -57,11 +57,7 @@ CN                     = @CA_CN@
 
 # Extensions stamped onto a self-signed ROOT cert.
 [ ext_selfsign ]
-subjectKeyIdentifier   = hash
-authorityKeyIdentifier = keyid:always
-basicConstraints       = critical,CA:true,pathlen:@CA_PATHLEN@
-keyUsage               = critical,keyCertSign,cRLSign
-@CA_POLICIES_LINE@
+@SELFSIGN_EXTENSIONS@
 
 [ ext_crl ]
 authorityKeyIdentifier = keyid:always

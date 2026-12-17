@@ -21,9 +21,11 @@ Estonian systems. Covers three eID means: ID-card, Mobile-ID, Smart-ID. Licensed
 
 ## Key facts that drive the design
 
-- **Two hierarchies, three roots.** ID-card is its own government chain — current
+- **Two hierarchies, four roots.** ID-card is its own government chain — current
   `EEGovCA2025→ESTEID2025` (Zetes, EC P-384) *and* legacy `EE-GovCA2018→ESTEID2018` (SK,
-  EC P-521). Mobile-ID/Smart-ID hang off SK `ROOT G1E → EID-Q/EID-NQ`.
+  EC P-521). Mobile-ID/Smart-ID hang off SK `ROOT G1E → EID-Q/EID-NQ`; legacy Mobile-ID off
+  `EE Certification Centre Root CA → EID-SK 2016` (RSA CAs, EC P-256 leaves, §3.2b — follows a
+  **production** certificate, with its own template `leaf-mobileid-eidsk2016.cnf.tmpl`).
 - **Every identity = two leaves:** auth (`digitalSignature`[+`keyAgreement` for ID-card],
   NCP+; ID-card auth is qualified → `qcStatements` = QcCompliance + QcPDS) and sign
   (`nonRepudiation`, QCP-n-qSCD, full qcStatements incl. QcSSCD + QcType=esign). See

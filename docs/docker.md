@@ -14,7 +14,8 @@ consuming project's truststore keeps working across restarts) and serves it:
 clash with a client's real Estonian CA files: `community-eegovca2025`,
 `community-esteid2025`, `community-eegovca2018`, `community-esteid2018` (ID-card), plus
 `community-rootg1e`, `community-eidq2024e`, `community-eidnq2021e` (Smart-ID),
-`community-eidq2021e` (Mobile-ID, under the same `community-rootg1e`).
+`community-eidq2021e` (Mobile-ID, under the same `community-rootg1e`), and the legacy
+Mobile-ID chain `community-eeccrca`, `community-eidsk2016`.
 
 ## Published image and tags
 
@@ -183,18 +184,19 @@ it from the pinned CA set.
 
 ## Baked sample identities
 
-The default image carries three identities, an authentication and a signature certificate each
-(six leaves). Smart-ID identities are generated only with `SMARTID_SAMPLE=1`.
+The default image carries four identities, an authentication and a signature certificate each
+(eight leaves). Smart-ID identities are generated only with `SMARTID_SAMPLE=1`.
 
 | Family | Issuing CA | Personal code | Surname | Given name | In the default image |
 |---|---|---|---|---|---|
 | ID-card | `community-esteid2025` | `38910239121` | `MÖLDER` | `HUGO MARTIN` | yes |
 | ID-card | `community-esteid2018` | `38001085718` | `JÕEORG` | `JAAK-KRISTJAN` | yes |
 | Mobile-ID | `community-eidq2021e` | `38001085718` | `JÕEORG` | `JAAK-KRISTJAN` | yes |
+| Mobile-ID (legacy issuer) | `community-eidsk2016` | `38001085718` | `JÕEORG` | `JAAK-KRISTJAN` | yes |
 | Smart-ID | `community-eidq2024e`, `community-eidnq2021e` | `40404040009` | `SMITH` | `MARY ÄNN` | no (`SMARTID_SAMPLE=1`) |
 
 All are Estonian (`PNOEE-<code>`). The Mobile-ID identity is the person who holds the
-ESTEID2018 card, so that personal code appears under two issuers. Files:
+ESTEID2018 card, so that personal code appears under three issuers. Files:
 `/pki/out/leaves/<family>/<ca>/PNOEE-<code>/PNOEE-<code>-{auth,sign}.crt` with the keys in
 `private/` beside them (`<family>` is `idcard`, `mobileid` or `smartid`); over the management
 API, `GET /cas/<ca>/leaves/<code>/{auth,sign}.crt` or `.p12`.
@@ -679,6 +681,39 @@ so a truststore built from `/trust/community-roots.pem` keeps working.
   `given` over 128 characters, or an `email` over 254, is answered `400`. A Smart-ID identity
   whose `SURNAME,GIVENNAME` is longer than 64 characters is issued; it used to fail with
   `500`. A `{ca}` path segment with characters outside `A-Z a-z 0-9 . _ -` is answered `404`.
+
+What changes for a consumer of an image built before the legacy Mobile-ID chain
+(`community-eeccrca` → `community-eidsk2016`) existed. The eight other CA certificates and their
+keys are the same.
+
+- **A fourth root.** `/trust/community-roots.pem` has four certificates where it had three, and
+  `/trust/community-cas.pem` and `GET /cas` ten where they had eight. A truststore built from the
+  old bundle keeps working for the old chains; import the bundle again to trust leaves of
+  `community-eidsk2016`.
+- **RSA CAs, and a SHA-1 self-signature.** `community-eeccrca` (RSA-2048) signs its own
+  certificate with SHA-1, as the real root does; what it issues is signed with SHA-384, and
+  `community-eidsk2016` (RSA-4096) signs leaves, CRL and OCSP responses with SHA-256. Chain
+  validation does not check a trust anchor's own signature, but a tool that inspects the
+  certificates it imports may warn about or refuse the root.
+- **Two more baked leaves.** `GET /leaves` lists eight where it listed six. They belong to
+  `38001085718` again, so that code now appears under three issuers, two of them in the family
+  `mobileid`: pick a Mobile-ID leaf by `ca`, `family` no longer names one issuer.
+- **Leaves without a CRL distribution point.** Leaves of `community-eidsk2016` name an OCSP
+  responder only, as the real ones do. The CA's CRL is still served.
+- **New endpoints for the new CAs:** OCSP at `:8081/community-eeccrca` and
+  `:8081/community-eidsk2016`, and their `/crl/<ca>.crl` and `/certs/<ca>.crt` on 8080.
+- **A `/pki/out` volume written by an older image** keeps eight CAs, as described above for
+  seven: start once with `-e REGENERATE=1`, with the same caveat for a volume that holds CAs of
+  your own.
+- **A bring-your-own `ca_fixtures` tar made before this change has eight CAs.** The committed,
+  public `community-eeccrca` and `community-eidsk2016` stay beside your CAs, this time as a
+  whole chain: the public root is in `/trust/community-roots.pem`, and anyone can issue under
+  it. Mint the whole set anew
+  ([`export-ca-fixtures.sh`](#generating-the-tar-export-ca-fixturessh)), or add the two to
+  your set with `pin-cas.sh community-eeccrca community-eidsk2016`
+  ([`pki/fixtures/README.md`](../pki/fixtures/README.md), "Rotate / add").
+- **Management API.** `community-eeccrca` and `community-eidsk2016` are valid `{ca}` values, the
+  second also an issuing CA. Nothing else in the contract changes.
 
 OCSP signing is unchanged unless asked for: the responders sign with the CA key, and
 `OCSP_SIGNER=delegated` is opt-in ([OCSP responder certificates](#ocsp-responder-certificates)).

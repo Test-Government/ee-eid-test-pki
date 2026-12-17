@@ -1,0 +1,131 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number: 4096 (0x1000)
+        Signature Algorithm: sha384WithRSAEncryption
+        Issuer: C=EE,O=EE eID Community Test PKI,organizationIdentifier=NTREE-00000000,CN=COMMUNITY TEST of EE Certification Centre Root CA
+        Validity
+            Not Before: Dec 16 16:09:58 2026 GMT
+            Not After : Dec 12 16:09:58 2041 GMT
+        Subject: C=EE,O=EE eID Community Test PKI,organizationIdentifier=NTREE-00000000,CN=COMMUNITY TEST of EID-SK 2016
+        Subject Public Key Info:
+            Public Key Algorithm: rsaEncryption
+                Public-Key: (4096 bit)
+                Modulus:
+                    00:db:68:b1:31:97:b3:e8:c2:5b:a1:e7:60:e5:5f:
+                    a9:d6:4b:6d:07:7a:dd:b8:e1:cc:9a:dd:30:35:dd:
+                    6f:92:fc:ae:a7:a1:7d:e3:59:e5:f9:c4:fc:b2:a3:
+                    ca:40:ee:8e:a1:f0:ab:ef:89:91:a1:b8:d9:41:71:
+                    0f:ce:07:d6:f6:70:31:51:ee:32:47:16:45:95:6a:
+                    92:a9:81:b2:ce:c2:43:4e:c3:ef:b6:c7:ed:f8:4e:
+                    c9:f1:83:8b:f7:84:1b:01:d0:49:62:4a:73:a0:17:
+                    1e:a0:c6:d8:c2:47:ba:7e:46:e5:f0:3e:bb:76:99:
+                    53:d6:dd:e6:03:a7:48:c4:06:72:4c:06:47:3d:24:
+                    4b:29:4d:03:d4:ec:b1:9b:de:df:d1:f3:02:63:5f:
+                    0c:71:5d:19:68:1e:b8:67:fa:fe:8b:57:50:df:96:
+                    8f:ff:56:99:4d:52:ae:da:8e:bd:c1:38:cd:26:13:
+                    7a:dc:46:4a:11:51:9c:0c:97:e7:c1:38:04:90:14:
+                    84:0c:38:de:da:06:ca:aa:3e:77:aa:fe:a3:0d:ff:
+                    0e:a4:15:13:94:c8:c6:85:68:b8:b9:41:84:e7:80:
+                    68:3b:e5:94:b4:29:34:6c:da:b0:a5:97:37:13:75:
+                    b3:88:13:ae:ac:a1:27:d4:b9:cf:4a:fb:21:fc:e9:
+                    64:46:62:15:cd:b2:a6:fa:fa:88:a2:6b:65:c7:bb:
+                    df:4e:d7:41:a2:32:50:bf:17:8e:9f:3c:8f:a9:99:
+                    90:93:2d:0f:2d:60:9a:cb:fa:b5:95:6a:3f:85:03:
+                    51:78:15:5e:9d:d7:91:ec:30:7e:f9:4a:6f:e6:e0:
+                    97:29:4d:d1:f2:a6:3a:04:81:c2:82:d7:35:b0:02:
+                    6f:24:63:26:f1:42:e1:16:49:0e:c6:fa:da:b9:06:
+                    4e:c1:c5:d6:a3:f7:6c:df:9e:c6:aa:f8:49:20:32:
+                    3d:09:3d:e5:2a:5d:c0:82:eb:50:ee:57:fa:1e:81:
+                    1b:f6:f2:07:2d:fb:47:b5:56:a8:8c:2c:6e:d9:77:
+                    df:8d:4c:78:85:6c:85:de:17:60:4e:aa:22:4d:df:
+                    7c:31:ec:eb:c2:b6:03:d7:8d:51:75:38:32:bf:29:
+                    a9:24:76:07:29:25:79:01:ae:4e:a6:4c:30:3b:ef:
+                    b3:0d:93:da:c1:ac:7e:8f:22:b6:bb:92:2e:74:08:
+                    9f:f2:1d:b2:07:24:d6:32:d3:3a:d0:6f:5d:0e:ab:
+                    4a:22:6c:0b:05:96:27:82:b8:32:a4:fa:84:83:cf:
+                    ea:4c:d6:da:d6:84:32:09:f9:a4:51:e8:ed:53:22:
+                    aa:22:9d:67:33:45:73:42:c0:c4:66:e4:ff:30:2f:
+                    fa:6e:83
+                Exponent: 65537 (0x10001)
+        X509v3 extensions:
+            X509v3 Subject Key Identifier: 
+                3F:B7:0A:7B:F7:41:14:53:93:E8:3E:C2:F4:30:10:10:81:2B:3E:FB
+            X509v3 Authority Key Identifier: 
+                B9:43:36:D0:F3:D4:07:FE:14:23:6F:C6:12:26:EA:5D:FB:FC:C0:95
+            X509v3 Basic Constraints: critical
+                CA:TRUE, pathlen:0
+            X509v3 Key Usage: critical
+                Certificate Sign, CRL Sign
+            X509v3 Extended Key Usage: 
+                OCSP Signing, TLS Web Client Authentication, E-mail Protection
+            X509v3 Certificate Policies: 
+                Policy: 0.4.0.194112.1.2
+                  CPS: https://www.sk.ee/repositoorium/CPS
+                Policy: 0.4.0.194112.1.0
+                  CPS: https://www.sk.ee/repositoorium/CPS
+                Policy: 0.4.0.2042.1.2
+                  CPS: https://www.sk.ee/repositoorium/CPS
+            X509v3 CRL Distribution Points: 
+                Full Name:
+                  URI:http://host.docker.internal:8080/crl/community-eeccrca.crl
+
+            Authority Information Access: 
+                CA Issuers - URI:http://host.docker.internal:8080/certs/community-eeccrca.crt
+                OCSP - URI:http://host.docker.internal:8081/community-eeccrca
+    Signature Algorithm: sha384WithRSAEncryption
+    Signature Value:
+        6e:48:a4:20:4d:a2:99:5d:22:3f:62:ab:3a:f0:43:b2:e4:d7:
+        0d:05:5d:87:6f:7a:07:c2:71:d5:5f:7a:47:d6:de:7b:c9:d3:
+        ae:c6:9a:49:26:33:d0:03:6f:60:c4:f4:e6:d9:bc:d5:ea:3e:
+        52:c4:74:70:e2:9b:96:aa:52:42:05:8f:69:91:bf:41:d0:4a:
+        2d:98:f4:3f:1d:a4:7b:4a:50:81:ec:b2:99:50:a4:73:ad:03:
+        a3:5f:44:41:05:8c:4c:fc:50:4b:41:21:a1:75:1e:5f:33:b7:
+        db:29:ea:7c:d3:fa:a3:84:18:96:63:d2:45:9f:e3:00:57:1b:
+        9a:01:4f:36:68:f2:4f:9d:dd:0b:ed:1f:7c:ea:1a:f6:a3:00:
+        e0:cb:2b:13:b9:03:93:20:df:7e:89:de:ec:e3:cf:f8:7a:3e:
+        9c:dc:46:55:cb:9e:ed:cd:f2:bd:fe:df:1a:ce:6a:a6:25:3b:
+        c0:ee:e9:2b:f3:7d:c0:24:36:2e:b7:1f:d0:1a:8c:f1:90:20:
+        72:a9:0b:ce:ec:cd:5c:b3:e7:fa:d1:47:e4:dc:aa:a3:ab:0f:
+        b4:7d:c5:f7:f1:25:72:3a:1a:54:52:e6:00:00:b7:49:18:c9:
+        72:de:79:2d:5c:bc:be:b2:aa:8a:5e:25:11:71:62:1f:62:46:
+        71:6e:ff:83
+
+-----BEGIN CERTIFICATE-----
+MIIGuTCCBaGgAwIBAgICEAAwDQYJKoZIhvcNAQEMBQAwgYYxCzAJBgNVBAYTAkVF
+MSIwIAYDVQQKDBlFRSBlSUQgQ29tbXVuaXR5IFRlc3QgUEtJMRcwFQYDVQRhDA5O
+VFJFRS0wMDAwMDAwMDE6MDgGA1UEAwwxQ09NTVVOSVRZIFRFU1Qgb2YgRUUgQ2Vy
+dGlmaWNhdGlvbiBDZW50cmUgUm9vdCBDQTAeFw0yNjEyMTYxNjA5NThaFw00MTEy
+MTIxNjA5NThaMHIxCzAJBgNVBAYTAkVFMSIwIAYDVQQKDBlFRSBlSUQgQ29tbXVu
+aXR5IFRlc3QgUEtJMRcwFQYDVQRhDA5OVFJFRS0wMDAwMDAwMDEmMCQGA1UEAwwd
+Q09NTVVOSVRZIFRFU1Qgb2YgRUlELVNLIDIwMTYwggIiMA0GCSqGSIb3DQEBAQUA
+A4ICDwAwggIKAoICAQDbaLExl7Powluh52DlX6nWS20Het244cya3TA13W+S/K6n
+oX3jWeX5xPyyo8pA7o6h8KvviZGhuNlBcQ/OB9b2cDFR7jJHFkWVapKpgbLOwkNO
+w++2x+34Tsnxg4v3hBsB0EliSnOgFx6gxtjCR7p+RuXwPrt2mVPW3eYDp0jEBnJM
+Bkc9JEspTQPU7LGb3t/R8wJjXwxxXRloHrhn+v6LV1Dflo//VplNUq7ajr3BOM0m
+E3rcRkoRUZwMl+fBOASQFIQMON7aBsqqPneq/qMN/w6kFROUyMaFaLi5QYTngGg7
+5ZS0KTRs2rCllzcTdbOIE66soSfUuc9K+yH86WRGYhXNsqb6+oiia2XHu99O10Gi
+MlC/F46fPI+pmZCTLQ8tYJrL+rWVaj+FA1F4FV6d15HsMH75Sm/m4JcpTdHypjoE
+gcKC1zWwAm8kYybxQuEWSQ7G+tq5Bk7Bxdaj92zfnsaq+EkgMj0JPeUqXcCC61Du
+V/oegRv28gct+0e1VqiMLG7Zd9+NTHiFbIXeF2BOqiJN33wx7OvCtgPXjVF1ODK/
+KakkdgcpJXkBrk6mTDA777MNk9rBrH6PIra7ki50CJ/yHbIHJNYy0zrQb10Oq0oi
+bAsFlieCuDKk+oSDz+pM1trWhDIJ+aRR6O1TIqoinWczRXNCwMRm5P8wL/pugwID
+AQABo4ICQjCCAj4wHQYDVR0OBBYEFD+3Cnv3QRRTk+g+wvQwEBCBKz77MB8GA1Ud
+IwQYMBaAFLlDNtDz1Af+FCNvxhIm6l37/MCVMBIGA1UdEwEB/wQIMAYBAf8CAQAw
+DgYDVR0PAQH/BAQDAgEGMCcGA1UdJQQgMB4GCCsGAQUFBwMJBggrBgEFBQcDAgYI
+KwYBBQUHAwQwgcQGA1UdIASBvDCBuTA8BgcEAIvsQAECMDEwLwYIKwYBBQUHAgEW
+I2h0dHBzOi8vd3d3LnNrLmVlL3JlcG9zaXRvb3JpdW0vQ1BTMDwGBwQAi+xAAQAw
+MTAvBggrBgEFBQcCARYjaHR0cHM6Ly93d3cuc2suZWUvcmVwb3NpdG9vcml1bS9D
+UFMwOwYGBACPegECMDEwLwYIKwYBBQUHAgEWI2h0dHBzOi8vd3d3LnNrLmVlL3Jl
+cG9zaXRvb3JpdW0vQ1BTMEsGA1UdHwREMEIwQKA+oDyGOmh0dHA6Ly9ob3N0LmRv
+Y2tlci5pbnRlcm5hbDo4MDgwL2NybC9jb21tdW5pdHktZWVjY3JjYS5jcmwwgZoG
+CCsGAQUFBwEBBIGNMIGKMEgGCCsGAQUFBzAChjxodHRwOi8vaG9zdC5kb2NrZXIu
+aW50ZXJuYWw6ODA4MC9jZXJ0cy9jb21tdW5pdHktZWVjY3JjYS5jcnQwPgYIKwYB
+BQUHMAGGMmh0dHA6Ly9ob3N0LmRvY2tlci5pbnRlcm5hbDo4MDgxL2NvbW11bml0
+eS1lZWNjcmNhMA0GCSqGSIb3DQEBDAUAA4IBAQBuSKQgTaKZXSI/Yqs68EOy5NcN
+BV2Hb3oHwnHVX3pH1t57ydOuxppJJjPQA29gxPTm2bzV6j5SxHRw4puWqlJCBY9p
+kb9B0EotmPQ/HaR7SlCB7LKZUKRzrQOjX0RBBYxM/FBLQSGhdR5fM7fbKep80/qj
+hBiWY9JFn+MAVxuaAU82aPJPnd0L7R986hr2owDgyysTuQOTIN9+id7s48/4ej6c
+3EZVy57tzfK9/t8azmqmJTvA7ukr833AJDYutx/QGozxkCByqQvO7M1cs+f60Ufk
+3Kqjqw+0fcX38SVyOhpUUuYAALdJGMly3nktXLy+sqqKXiURcWIfYkZxbv+D
+-----END CERTIFICATE-----

@@ -63,6 +63,8 @@ load_ca() {
   [ -f "$f" ] || die "unknown CA id '$id' (no $f)"
   # Reset optionals so a stale value can't leak under 'set -u'.
   CA_PARENT=""; CA_EKU=""; CA_POLICY_PROFILE=""
+  CA_SELFSIGN_DIGEST=""       # digest of a root's own signature; empty = CA_DIGEST
+  CA_SELFSIGN_PROFILE=""      # a root's own extensions, when not the usual set (gen-ca.sh)
   LEAF_KEY_ALG=""; LEAF_KEY_PARAM=""; LEAF_EKU_CRIT=""; LEAF_BC_CRIT=""
   LEAF_HAS_CDP="no"; LEAF_POLICY_OID=""; LEAF_CPS_URL=""; LEAF_QC_PDS_URL=""
   LEAF_POLICY_ETSI_FIRST=""
@@ -71,6 +73,9 @@ load_ca() {
   LEAF_DIGEST=""              # digest leaves are signed with; empty = the CA's own CA_DIGEST
   LEAF_VALIDITY_SECONDS=""    # exact notAfter - notBefore; empty = LEAF_VALIDITY_DAYS whole days
   LEAF_SERIAL_BYTES=""        # random certificate serial of this many bytes; empty = the CA's counter
+  LEAF_PROFILE=""             # variant of the family's leaf template: leaf-<family>-<profile>.cnf.tmpl
+  LEAF_VALIDITY_YEARS=""      # calendar years, to 23:59:59 of that day in LEAF_NOT_AFTER_TZ; empty = LEAF_VALIDITY_DAYS
+  LEAF_NOT_AFTER_TZ=""        # POSIX TZ that LEAF_VALIDITY_YEARS counts in
   # shellcheck source=/dev/null
   source "$f"
   CA_HOME="ca/$CA_ID"
@@ -85,7 +90,7 @@ fixture_exists() {
 # The synthetic person the build-<family>.sh scripts issue under each issuing CA. Single
 # source of truth shared by the build-*.sh and verify-*.sh scripts. (docker/smoke-test.sh
 # runs without this toolkit, so it keeps its own copy of just the codes — keep in sync.)
-# The Mobile-ID issuer (community-eidq2021e) takes the default person, the one who holds
+# The Mobile-ID issuers (community-eidq2021e, community-eidsk2016) take the default person, the one who holds
 # the ESTEID2018 card.
 sample_identity() {
   case "$1" in

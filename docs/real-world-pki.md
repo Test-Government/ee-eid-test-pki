@@ -74,9 +74,9 @@ Key consequences for us:
 | CA | Role | Key / sig | Validity | Notes |
 |---|---|---|---|---|
 | `EEGovCA2025` | Root (self-signed) | ECC **secp384r1** / ecdsa-SHA384 | 2025-05-06 → 2040-05-05 | **No hyphen.** `O=Zetes Estonia OÜ`, `organizationIdentifier=NTREE-17066049`, `C=EE`. serial `29B917268F055A3B6136CEC781DBAAD51897AB0B`. BC `CA:TRUE, pathlen:1`. DER `http://crt.eidpki.ee/EEGovCA2025.crt` |
-| `ESTEID2025` | Issuing CA | ECC **secp384r1** / ecdsa-SHA384 | 2025-05-07 → 2040-05-03 | serial `50542B706B4AEFF8C23FE1B200E4CFBDB8251A57`. BC `CA:TRUE, pathlen:0`. DER `http://crt.eidpki.ee/ESTEID2025.crt` |
+| `ESTEID2025` | Issuing CA | ECC **secp384r1** / ecdsa-SHA384 | 2025-05-07 → 2040-05-03 | serial `50542B706B4AEFF8C23FE1B200E4CFBDB8251A57`. BC `CA:TRUE, pathlen:0`. **No `extendedKeyUsage` extension** — [C] live-decoded 2026-09-03; extensions are BC, AKI, certificatePolicies, CRLDP, SKI, KU only. OCSP responder must therefore be a **delegated** signer (see §4 endpoints). DER `http://crt.eidpki.ee/ESTEID2025.crt` |
 | `Test EEGovCA2025` | Test root | ECC P-384 / SHA384 | 2024-11-04 → 2039-11-04 | Prefix is `Test ` (space), not `TEST of `. serial `50766EC3F6638733A1B18D676510AB01674D21A6`. DER `http://crt-test.eidpki.ee/testEEGovCA2025.crt` |
-| `Test ESTEID2025` | Test issuing CA | ECC P-384 / SHA384 | 2024-11-04 → 2039-11-03 | serial `36D5F182C258172F6BE4EA66DA3D8B72C9D962D9`. DER `http://crt-test.eidpki.ee/testESTEID2025.crt`, CRL `http://crl-test.eidpki.ee/testESTEID2025.crl` |
+| `Test ESTEID2025` | Test issuing CA | ECC P-384 / SHA384 | 2024-11-04 → 2039-11-03 | serial `36D5F182C258172F6BE4EA66DA3D8B72C9D962D9`. **No `extendedKeyUsage` extension** — [C] live-decoded 2026-09-03, extension set identical to production `ESTEID2025`. DER `http://crt-test.eidpki.ee/testESTEID2025.crt`, CRL `http://crl-test.eidpki.ee/testESTEID2025.crl` |
 
 **A1 — legacy generation (SK ID Solutions / IDEMIA, no longer issuing; serviced to ~2030):**
 
@@ -93,7 +93,7 @@ Key consequences for us:
 |---|---|---|---|---|
 | `EE Certification Centre Root CA` | Legacy root | RSA-2048 / **sha1**WithRSA | 2010-10-30 → 2030-12-17 | `O=AS Sertifitseerimiskeskus`. Now revocation-only. |
 | `ESTEID-SK 2015` | Legacy issuing CA | RSA-4096 / sha384WithRSA | 2015-12-17 → 2030-12-17 | policies incl. `0.4.0.2042.1.2`, `0.4.0.194112.1.2`, `1.3.6.1.4.1.10015.1.1`–`.1.4` |
-| `EID-SK 2016` | Legacy MID/SID issuer | RSA-4096 / sha256WithRSA | — | under EECCRCA |
+| `EID-SK 2016` | Legacy MID/SID issuer | RSA-4096 / sha384WithRSA | `TEST of`: 2020-09-03 → 2030-12-17 | under EECCRCA; read from the `TEST of EID-SK 2016` certificate: pathlen 0, EKU OCSPSigning + clientAuth + emailProtection (not critical), policies `0.4.0.194112.1.2`, `0.4.0.194112.1.0`, `0.4.0.2042.1.2` each with CPS `https://www.sk.ee/repositoorium/CPS`, plus nameConstraints and qcStatements |
 | `NQ-SK 2016` | Legacy non-qual issuer | RSA-4096 / sha256WithRSA | — | under EECCRCA |
 | `SK ID Solutions ROOT G1E` | Root (active) | ECC **P-521** / SHA512 | 2021-10-04 → 2041-10-04 | primary chain |
 | `SK ID Solutions ROOT G1R` | Root (backup) | RSA-4096 / SHA384 | 2021-10-04 → 2041-10-04 | not actively issuing |
@@ -200,7 +200,7 @@ the profile document; our `mobileid` leaves reproduce it.
 |---|---|---|
 | **keyUsage** (critical) | `digitalSignature` | `nonRepudiation` |
 | **extendedKeyUsage** | **absent** | **absent** |
-| **leaf key** | `RSA 2048` **or** `NIST P-256` (RSA on EID-SK 2016; P-256 on EID-Q 2021E) | same |
+| **leaf key** | `RSA 2048` **or** `NIST P-256` (DEMO issues P-256 under both issuers, §3.2b) | same |
 | **CA signature** | `SHA256WithRSA` or `SHA256ECDSA` — **DEMO**: `ecdsa-with-SHA256` (`1.2.840.10045.4.3.2`) from the P-384 issuer, i.e. not the issuer's own SHA384 | same |
 | **certificatePolicies** | **NCP+ `0.4.0.2042.1.2`** + `1.3.6.1.4.1.10015.18.1` with CPS `https://www.skidsolutions.eu/resources/certification-practice-statement/` — **DEMO** order: the ETSI policy first | **QCP-n-qSCD `0.4.0.194112.1.2`** + `1.3.6.1.4.1.10015.18.1` with the same CPS — ETSI policy first |
 | **qcStatements** | **none** (removed in v2.1) | `QcCompliance`, `QcSSCD`, `QcType=esign(1)`, `QcPDS` → `…/conditions-for-use-of-certificates/` |
@@ -215,6 +215,36 @@ the profile document; our `mobileid` leaves reproduce it.
 The same DEMO issuer also issues leaves with an **RSA-2048** key; their CN is
 `SURNAME,GIVENNAME,<number>`, the rest of the profile as above. Not reproduced: our Mobile-ID
 leaves are EC P-256 only.
+
+### 3.2b Mobile-ID under the legacy issuer `EID-SK 2016` — [C]
+Read from a **production** signature certificate of `EID-SK 2016` (issued 2023-04-05) with its
+issuer and root, and from the auth and sign certificates SK DEMO serves for
+`PNOEE-60001017869` (issued 2022-04-12 under `TEST of EID-SK 2016`). Our
+`community-eidsk2016` leaves follow production; the auth column is DEMO's, less what the
+sign certificates show to be DEMO-only. Same as §3.2: subject order and CN, EC P-256 key,
+16-byte serial, keyUsage, no EKU, no SAN, basicConstraints as an empty sequence.
+
+| Field | AUTH cert | SIGN cert |
+|---|---|---|
+| **CA signature** | `sha256WithRSAEncryption` | same |
+| **certificatePolicies** | `1.3.6.1.4.1.10015.18.1` first, with CPS `https://skidsolutions.eu/en/repository/CPS/`; then NCP+ `0.4.0.2042.1.2` | same SK policy and CPS; then QCP-n-qSCD `0.4.0.194112.1.2` |
+| **qcStatements** | `QcPDS` alone → `https://skidsolutions.eu/en/repository/conditions-for-use-of-certificates/`, language `EN` | `QcCompliance`, `QcType=esign`, `QcPDS` (as auth), `QcSSCD` |
+| **AIA** | OCSP `http://aia.sk.ee/eid2016`, then caIssuers `http://c.sk.ee/EID-SK_2016.der.crt` (DEMO: `http://aia.demo.sk.ee/eid2016`, `https://sk.ee/upload/files/TEST_of_EID-SK_2016.der.crt`) | same |
+| **CRL DP** | none | none |
+| **validity** | five calendar years, `notAfter` at 23:59:59 Estonian time of that day (`UTCTime`); 1826 or 1827 days and some hours | same |
+| **extension order** | basicConstraints, keyUsage, certificatePolicies, subjectKeyIdentifier, authorityKeyIdentifier, authorityInfoAccess, qcStatements | basicConstraints, keyUsage, certificatePolicies, subjectKeyIdentifier, qcStatements, authorityKeyIdentifier, authorityInfoAccess |
+
+**DEMO only**, not reproduced: a user notice `Only for TESTING` on the SK policy (before the
+CPS on sign, after it on auth) and, on sign, a semantics identifier statement
+(`1.3.6.1.5.5.7.11.2` = natural person `0.4.0.194121.1.1`) after `QcCompliance`.
+
+**Root** (production `EE Certification Centre Root CA`): extensions basicConstraints
+(critical, no path length), keyUsage (critical), subjectKeyIdentifier, extendedKeyUsage
+(clientAuth, serverAuth, codeSigning, emailProtection, timeStamping, OCSPSigning); no
+authorityKeyIdentifier. Reproduced by `community-eeccrca`.
+
+Not known: a production auth certificate, and the profile of leaves issued before 2019-06-05
+(`O`/`OU` in the subject, bare code as `serialNumber`).
 
 ### 3.3 Smart-ID — natural person — [C]
 Source: *SK Certificate & OCSP Profile for Smart-ID* v4.8 (2025-04-30). Qualified issuer
@@ -298,6 +328,16 @@ qualified (**QSCD**) and a non-qualified (**Basic**, LoA substantial) product.
 - OCSP `ResponderID` CN rotates monthly: `<CA> OCSP RESPONDER YYYYMM`; responses carry a
   mandatory `ArchiveCutoff` = the CA's "valid from" date. CRLs have short `nextUpdate`
   (~12 h) with OCSP as the primary status source.
+- **The responder signing model differs between the two ID-card chains.** `ESTEID2018` carries
+  EKU critical `OCSPSigning, clientAuth, emailProtection` on the CA certificate itself (§2.1 A1),
+  so it is permitted to sign its own OCSP responses. `ESTEID2025` has **no `extendedKeyUsage`
+  extension at all** — [C], live-decoded 2026-09-03, **both production and test** (§2.1 A2), so
+  under RFC 6960 §4.2.2.2 its responses must be signed by a
+  **delegated responder certificate** — issued by the CA and carrying `id-kp-OCSPSigning`
+  (`1.3.6.1.5.5.7.3.9`), conventionally also `id-pkix-ocsp-nocheck`. Clients do enforce this: the
+  Web eID authtoken-validation library calls `OcspResponseValidator.validateHasSigningExtension`
+  on both its AIA and fallback OCSP services, and rejects a response signed directly by a CA that
+  lacks the EKU.
 
 ---
 
@@ -357,7 +397,7 @@ clashes) and to avoid asserting a real firm's legal identity, our CAs are namesp
 - Everything else (extensions, keyUsage/EKU, policy OIDs, DN *structure*, key algorithms,
   validity, endpoints) mirrors the real profile exactly — that is where fidelity lives.
 
-Target test hierarchy — **three roots, five issuing CAs** (our namespaced names):
+Target test hierarchy — **four roots, six issuing CAs** (our namespaced names):
 ```
 COMMUNITY Test EEGovCA2025 (EC P-384)              [chain A2 — ID-card, current]
   └─ COMMUNITY Test ESTEID2025 (EC P-384)          → idcard leaves (EC P-384) auth + sign
@@ -369,15 +409,20 @@ COMMUNITY TEST of SK ID Solutions ROOT G1E (EC P-521)          [chain B — MID/
   ├─ COMMUNITY TEST of SK ID Solutions EID-Q 2021E (EC P-384)  → mobileid leaves (EC P-256) auth + sign
   ├─ COMMUNITY TEST of SK ID Solutions EID-Q 2024E (EC P-384)  → smartid QUALIFIED leaves (RSA-6144) auth + sign
   └─ COMMUNITY TEST of SK ID Solutions EID-NQ 2021E (EC P-384) → smartid NON-QUALIFIED leaves (RSA-6144) auth + sign
+
+COMMUNITY TEST of EE Certification Centre Root CA (RSA-2048)   [chain B, legacy — MID]
+  └─ COMMUNITY TEST of EID-SK 2016 (RSA-4096)                  → mobileid leaves (EC P-256) auth + sign
 ```
 (Real CN mapping without the `COMMUNITY ` prefix and with real O/orgId is in §2.)
 
 What "close to reality" means concretely, and the deltas from the prototype:
 
 1. **Support multiple roots + the family split.** The prototype assumed a single root; we
-   need **three** (`COMMUNITY Test EEGovCA2025`, `COMMUNITY TEST of EE-GovCA2018`, and
-   `COMMUNITY TEST of SK ID Solutions ROOT G1E`). Families:
-   `idcard` (→ ESTEID2025 **and** ESTEID2018), `mobileid` (→ EID-Q 2021E),
+   need **four** (`COMMUNITY Test EEGovCA2025`, `COMMUNITY TEST of EE-GovCA2018`,
+   `COMMUNITY TEST of SK ID Solutions ROOT G1E`, and
+   `COMMUNITY TEST of EE Certification Centre Root CA`). Families:
+   `idcard` (→ ESTEID2025 **and** ESTEID2018), `mobileid` (→ EID-Q 2021E **and** the legacy
+   EID-SK 2016),
    `smartid` (→ EID-Q 2024E qualified + EID-NQ 2021E non-qualified).
    **SK dual-root note (locked decision):** the real SK PKI has **two** parallel roots —
    `ROOT G1E` (ECC, *active*) and `ROOT G1R` (RSA-4096, *backup, not issuing*) — with `E`/`R`
