@@ -12,6 +12,7 @@
 # Example:
 #   gen-leaf.sh community-esteid2025 38910239121 MÖLDER "HUGO MARTIN" auth
 #   gen-leaf.sh community-eidq2021e 38001085718 JÕEORG JAAK-KRISTJAN sign
+#   gen-leaf.sh community-eidsk2016 38001085718 JÕEORG JAAK-KRISTJAN sign   (legacy issuer)
 #   PERSON_C=LT gen-leaf.sh community-eidq2024e 40504049999 KAZLAUSKAS JONAS auth
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -147,7 +148,9 @@ case "$CA_FAMILY" in
       || die "mobileid: the subject key identifier is computed for EC P-256 keys only (issuer '$issuer' has $LEAF_KEY_ALG $LEAF_KEY_PARAM)"
     ski_hex="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 65 | openssl dgst -sha1 -r | cut -c1-40)"
     [ "${#ski_hex}" = 40 ] || die "mobileid: could not compute the subject key identifier"
-    render_template "$TEMPLATE_DIR/leaf-mobileid.cnf.tmpl" "$cnf" \
+    # The legacy issuer has a template of its own (LEAF_PROFILE): its leaves order the
+    # extensions, the policies and the qcStatements differently.
+    render_template "$TEMPLATE_DIR/leaf-mobileid${LEAF_PROFILE:+-$LEAF_PROFILE}.cnf.tmpl" "$cnf" \
       "SKI_HEX=$ski_hex" \
       "P_C=$PERSON_C" \
       "P_CN=$cn" \
@@ -164,12 +167,20 @@ case "$CA_FAMILY" in
 esac
 
 # Validity: whole days, or — when the issuer sets LEAF_VALIDITY_SECONDS — an exact
-# notBefore/notAfter pair that many seconds apart.
+# notBefore/notAfter pair that many seconds apart, or — with LEAF_VALIDITY_YEARS — calendar
+# years, to the end of that day.
 if [ -n "$LEAF_VALIDITY_SECONDS" ]; then
   now="$(date -u +%s)"
   not_before="$(asn1_time "$now")"
   not_after="$(asn1_time "$((now + LEAF_VALIDITY_SECONDS))")"
   validity_opts=(-startdate "$not_before" -enddate "$not_after")
+elif [ -n "$LEAF_VALIDITY_YEARS" ]; then
+  # The last second of the same day LEAF_VALIDITY_YEARS on, in LEAF_NOT_AFTER_TZ.
+  now="$(date -u +%s)"
+  IFS=- read -r vy vm vd <<<"$(TZ="$LEAF_NOT_AFTER_TZ" date -d "@$now" +%Y-%m-%d)"
+  [ "$vm-$vd" = "02-29" ] && vd=28
+  not_after="$(TZ="$LEAF_NOT_AFTER_TZ" date -d "$((vy + LEAF_VALIDITY_YEARS))-$vm-$vd 23:59:59" +%s)"
+  validity_opts=(-startdate "$(asn1_time "$now")" -enddate "$(asn1_time "$not_after")")
 else
   validity_opts=(-days "$LEAF_VALIDITY_DAYS")
 fi

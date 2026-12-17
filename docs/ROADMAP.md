@@ -31,7 +31,16 @@ the authoritative build order and cert-profile details live in
   issues, down to the subject and extension order, the ecdsa-with-SHA256 signature, the
   16-byte serial and the validity of 1830 days less one second
   ([`docs/real-world-pki.md §3.2`](real-world-pki.md)). A sample identity is baked into the
-  default image. Not reproduced: the legacy RSA chain (`EID-SK 2016`) and RSA-2048 leaves.
+  default image. Not reproduced: RSA-2048 leaves.
+- **Legacy Mobile-ID chain** — `EE Certification Centre Root CA → EID-SK 2016`, the Mobile-ID
+  issuer before `EID-Q 2021E` (until 2024-08-12); its certificates run five years, so
+  production systems meet them until about 2029. Pinned: the root `community-eeccrca`
+  (RSA-2048, SHA-1 self-signature) and the issuer `community-eidsk2016` (RSA-4096), whose
+  EC P-256 leaves follow a production certificate of `EID-SK 2016`
+  ([`docs/real-world-pki.md §3.2b`](real-world-pki.md)). A sample identity is baked into the
+  default image. Not reproduced: the issuer certificate's nameConstraints, qcStatements and
+  extension order; leaves from before 2019-06-05; Smart-ID's legacy leaves under the same
+  issuer. Not planned: `ESTEID-SK 2015`, the issuer before it.
 
 ## Planned — infrastructure & fidelity
 

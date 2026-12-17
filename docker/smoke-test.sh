@@ -16,12 +16,13 @@ METRICS="${5:-http://localhost:8083}"
 cd "$OUT"
 
 CAS=(community-eegovca2025 community-esteid2025 community-eegovca2018 community-esteid2018 \
-     community-rootg1e community-eidq2024e community-eidnq2021e community-eidq2021e)
+     community-rootg1e community-eidq2024e community-eidnq2021e community-eidq2021e \
+     community-eeccrca community-eidsk2016)
 # Baked sample identities, one "<family> <issuing CA> <personal code>" each (Smart-ID leaves
 # are opt-in, SMARTID_SAMPLE=1). The codes mirror sample_identity in pki/lib/common.sh;
 # kept as a copy here since smoke-test runs without the toolkit.
 SAMPLES=("idcard community-esteid2025 38910239121" "idcard community-esteid2018 38001085718" \
-         "mobileid community-eidq2021e 38001085718")
+         "mobileid community-eidq2021e 38001085718" "mobileid community-eidsk2016 38001085718")
 
 pass=0; fail=0
 ok()  { echo "  PASS: $1"; pass=$((pass+1)); }

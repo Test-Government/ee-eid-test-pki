@@ -27,7 +27,14 @@ public (`.gitignore` re-includes them) — never reuse for anything real.
 | `community-eidnq2021e` | COMMUNITY TEST of SK ID Solutions EID-NQ 2021E | intermediate | EC P-384 / SHA384 | Smart-ID non-qualified leaves (RSA-6144) |
 | `community-eidq2021e` | COMMUNITY TEST of SK ID Solutions EID-Q 2021E | intermediate | EC P-384 / SHA384 | Mobile-ID leaves (EC P-256, signed SHA256) |
 
-Only the active ECC chain is reproduced; the real SK RSA backup root (`ROOT G1R` + `*R` issuers)
+### Legacy SK chain — Mobile-ID (§2 chain B, legacy)
+
+| ca-id | CN | role | key / digest | issues |
+|---|---|---|---|---|
+| `community-eeccrca` | COMMUNITY TEST of EE Certification Centre Root CA | root (legacy) | RSA-2048 / SHA384, self-signed SHA1 | — |
+| `community-eidsk2016` | COMMUNITY TEST of EID-SK 2016 | intermediate | RSA-4096 / SHA256 | legacy Mobile-ID leaves (EC P-256, signed SHA256) |
+
+Of chain B's current generation only the active ECC chain is reproduced; the real SK RSA backup root (`ROOT G1R` + `*R` issuers)
 is omitted — see [`docs/real-world-pki.md`](../../docs/real-world-pki.md) §2 / §6 item 1.
 
 ## Rotate / add

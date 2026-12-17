@@ -29,7 +29,7 @@ pki/
     make-trust-bundles.sh    assemble out/trust/community-{roots,cas}.pem
     build-idcard.sh          build both ID-card chains + a sample identity
     build-smartid.sh         build the Smart-ID issuers (sample identities: SMARTID_SAMPLE=1)
-    build-mobileid.sh        build the Mobile-ID issuer + a sample identity
+    build-mobileid.sh        build the Mobile-ID issuers (current + legacy) + a sample identity each
     build-all.sh             build every family + trust bundles (used by Docker)
     pin-cas.sh               mint a fresh CA set and save it as the pinned fixtures
     verify-idcard.sh         decode + chain-verify the ID-card output (read-only)
@@ -115,13 +115,17 @@ A CA without a committed fixture is minted anew by every build (`gen-ca.sh` warn
 (entrypoint, trust bundles, the API) finds CAs by their env file.
 
 Leaf knobs every family reads: `LEAF_KEY_ALG` / `LEAF_KEY_PARAM`, `LEAF_HAS_CDP`,
-`LEAF_VALIDITY_DAYS` (default 1826). Optional, set by the Mobile-ID issuer:
+`LEAF_VALIDITY_DAYS` (default 1826). A root may set `CA_SELFSIGN_DIGEST`, the digest of its own
+signature when that differs from `CA_DIGEST` (`community-eeccrca`: SHA-1, as the real root).
+Optional, set by the Mobile-ID issuers:
 
 | Knob | Effect | Unset |
 |---|---|---|
 | `LEAF_DIGEST` | digest the CA signs leaves with | the CA's `CA_DIGEST` |
 | `LEAF_VALIDITY_SECONDS` | exact `notAfter − notBefore` (explicit start/end dates) | `LEAF_VALIDITY_DAYS` whole days |
 | `LEAF_SERIAL_BYTES` | random serial number of that many bytes | the CA's counter (`db/serial`) |
+| `LEAF_PROFILE` | leaf template variant, `leaf-mobileid-<profile>.cnf.tmpl` (`eidsk2016`) | `leaf-mobileid.cnf.tmpl` |
+| `LEAF_VALIDITY_YEARS` + `LEAF_NOT_AFTER_TZ` | calendar years, `notAfter` at 23:59:59 of that day in the POSIX `TZ` | `LEAF_VALIDITY_DAYS` whole days |
 
 ## Identity / naming
 

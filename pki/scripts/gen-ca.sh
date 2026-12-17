@@ -26,6 +26,17 @@ CPS.1            = https://www.sk.ee/CPS" ;;
     ca_policies_sections="[ ca_pol_any ]
 policyIdentifier = 2.5.29.32.0
 CPS.1            = https://repository-test.eidpki.ee" ;;
+  eidsk2016)
+    ca_policies_line="certificatePolicies    = @ca_pol_qcpnqscd,@ca_pol_qcpn,@ca_pol_ncpplus"
+    ca_policies_sections="[ ca_pol_qcpnqscd ]
+policyIdentifier = 0.4.0.194112.1.2
+CPS.1            = https://www.sk.ee/repositoorium/CPS
+[ ca_pol_qcpn ]
+policyIdentifier = 0.4.0.194112.1.0
+CPS.1            = https://www.sk.ee/repositoorium/CPS
+[ ca_pol_ncpplus ]
+policyIdentifier = 0.4.0.2042.1.2
+CPS.1            = https://www.sk.ee/repositoorium/CPS" ;;
   sk)
     ca_policies_line="certificatePolicies    = @ca_pol_any"
     ca_policies_sections="[ ca_pol_any ]
@@ -33,7 +44,24 @@ policyIdentifier = 2.5.29.32.0
 CPS.1            = https://www.skidsolutions.eu/repository/CPS" ;;
 esac
 
+# Extensions of a self-signed root. CA_SELFSIGN_PROFILE=eeccrca gives those of the real
+# EE Certification Centre Root CA, in its order: no path length, no authority key
+# identifier, an extendedKeyUsage (CA_EKU).
+selfsign_ext="subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+basicConstraints       = critical,CA:true,pathlen:$CA_PATHLEN
+keyUsage               = critical,keyCertSign,cRLSign
+$ca_policies_line"
+case "${CA_SELFSIGN_PROFILE:-}" in
+  eeccrca)
+    selfsign_ext="basicConstraints       = critical,CA:true
+keyUsage               = critical,keyCertSign,cRLSign
+subjectKeyIdentifier   = hash
+extendedKeyUsage       = $CA_EKU" ;;
+esac
+
 render_template "$TEMPLATE_DIR/ca.cnf.tmpl" "$CA_HOME/ca.cnf" \
+  "SELFSIGN_EXTENSIONS=$selfsign_ext" \
   "DIR=$CA_HOME" "CA_ID=$CA_ID" "CA_CN=$CA_CN" "CA_DIGEST=$CA_DIGEST" \
   "CA_DAYS=$CA_DAYS" "CA_PATHLEN=$CA_PATHLEN" \
   "ORG_C=$ORG_C" "ORG_O=$ORG_O" "ORG_ORGID=$ORG_ORGID" \
@@ -89,7 +117,7 @@ if [ "$CA_TYPE" = "root" ]; then
   openssl req -x509 -new \
     -config "$CA_HOME/ca.cnf" -extensions ext_selfsign \
     -key "$CA_HOME/private/$CA_ID.key" \
-    -"$CA_DIGEST" -days "$CA_DAYS" \
+    -"${CA_SELFSIGN_DIGEST:-$CA_DIGEST}" -days "$CA_DAYS" \
     -out "$CA_HOME/$CA_ID.crt"
   annotate_cert "$CA_HOME/$CA_ID.crt"
 else
