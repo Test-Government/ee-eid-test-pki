@@ -52,8 +52,21 @@ openssl crl -in "$crl.pem.tmp" -outform DER \
 # What was issued, read while the lock is held: the last line of this script's output, for a
 # caller that reports it (the management API).
 issued="$(openssl crl -in "$crl.pem.tmp" -noout -crlnumber -lastupdate -nextupdate -dateopt iso_8601 | tr '\n' ' ')"
+# The two times as seconds since the epoch, in a file beside the CRL: what the image's metrics
+# read (docker/metrics.js), which cannot decode a CRL. Where `date -d` cannot read the times (BSD
+# date) the file is not written, and the metrics have no sample for the CA.
+this_epoch="$(date -u -d "$(printf '%s' "$issued" | sed -n 's/.*lastUpdate=\([0-9-]* [0-9:]*\)Z.*/\1/p')" +%s 2>/dev/null || true)"
+next_epoch="$(date -u -d "$(printf '%s' "$issued" | sed -n 's/.*nextUpdate=\([0-9-]* [0-9:]*\)Z.*/\1/p')" +%s 2>/dev/null || true)"
 mv -f "$crl.pem.tmp" "$crl.pem"
 mv -f "$crl.tmp" "$crl"
+# After the CRL itself, so the file never names a CRL that was not published; and none rather
+# than the times of an older CRL.
+if [ -n "$this_epoch" ] && [ -n "$next_epoch" ]; then
+  printf '%s %s\n' "$this_epoch" "$next_epoch" > "$crl.times.tmp"
+  mv -f "$crl.times.tmp" "$crl.times"
+else
+  rm -f "$crl.times"
+fi
 
 log "done: $PKI_OUT/$CA_HOME/crl/$CA_ID.crl"
 printf 'issued: %s\n' "$issued"

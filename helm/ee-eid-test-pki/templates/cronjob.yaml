@@ -1,0 +1,69 @@
+{{- if and .Values.crlReissue.enabled (gt (int .Values.replicaCount) 0) }}
+# Has every CA's CRL issued anew on a schedule: POST /crl of the PKI's management API, through the
+# Service. The PKI issues its CRLs at each start and when a certificate's status changes, and not
+# by itself in between: without this a pod that keeps running serves CRLs as old as its start.
+# Each run is a Job with its own status and log. Not rendered for a PKI that is stopped
+# (replicaCount 0).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ printf "%s-crl" (include "ee-eid-test-pki.fullname" . | trunc 48 | trimSuffix "-") }}
+  labels:
+    {{- include "ee-eid-test-pki.crlReissueLabels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.crlReissue.schedule | quote }}
+  # A run that is still going when the next is due is not joined by a second one, and a run
+  # the cluster missed is not made up for later than ten minutes: the next one comes anyway.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: {{ .Values.crlReissue.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.crlReissue.failedJobsHistoryLimit }}
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "ee-eid-test-pki.crlReissueLabels" . | nindent 8 }}
+    spec:
+      # One retry, and five minutes for all of it: a failed run stays failed and visible.
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            {{- include "ee-eid-test-pki.crlReissueLabels" . | nindent 12 }}
+            {{- with .Values.podLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "ee-eid-test-pki.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          {{- with .Values.image.pullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "ee-eid-test-pki.podSecurityContext" . | nindent 12 }}
+          containers:
+            # The PKI's own image, for its wget, called without a shell. The API answers 500
+            # when a CA's CRL could not be issued, and wget then fails the run.
+            - name: reissue
+              image: {{ include "ee-eid-test-pki.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              securityContext:
+                {{- include "ee-eid-test-pki.containerSecurityContext" . | nindent 16 }}
+              {{- with .Values.crlReissue.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              command: ["wget"]
+              args: ["-q", "-T", "120", "-O", "/dev/null", "--post-data", "{}", {{ printf "%s/crl" (include "ee-eid-test-pki.serviceUrl" (dict "root" . "port" "management")) | quote }}]
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

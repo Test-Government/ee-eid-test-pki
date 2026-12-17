@@ -257,7 +257,8 @@ else
 fi
 for name in http_server_requests_seconds_bucket http_server_requests_seconds_sum http_server_requests_seconds_count \
             pki_ocsp_responder_seconds_bucket process_cpu_seconds_total process_resident_memory_bytes \
-            pki_process_cpu_seconds_total pki_identities_issued; do
+            pki_process_cpu_seconds_total pki_identities_issued \
+            pki_crl_this_update_timestamp_seconds pki_crl_next_update_timestamp_seconds; do
   grep -q "^${name}[{ ]" /tmp/metrics.txt && ok "metrics: $name" || bad "metrics: $name"
 done
 # One OCSP request (openssl posts it) moves the request count of its CA by one, and the count of
@@ -293,6 +294,15 @@ grep -q 'http_server_requests_seconds_bucket{.*le="0.005"}' /tmp/metrics.txt \
 # What the PKI holds: the baked identity of that CA and the one issued above.
 [ "$(value "pki_identities_issued{ca=\"$CA\"}")" = 2 ] \
   && ok "pki_identities_issued: 2 under $CA" || bad "pki_identities_issued: 2 under $CA (got: $(value "pki_identities_issued{ca=\"$CA\"}"))"
+# The CRL's times in the metrics are those of the CRL that is served.
+curl -fsS "$HTTP/crl/$CA.crl" -o /tmp/age.crl 2>/dev/null
+served="$(date -u -d "$(openssl crl -inform DER -in /tmp/age.crl -noout -lastupdate -dateopt iso_8601 2>/dev/null | sed 's/^lastUpdate=//')" +%s 2>/dev/null)"
+told="$(value "pki_crl_this_update_timestamp_seconds{ca=\"$CA\"}")"
+[ -n "$served" ] && [ "$told" = "$served" ] \
+  && ok "pki_crl_this_update_timestamp_seconds: the thisUpdate of the served CRL of $CA" \
+  || bad "pki_crl_this_update_timestamp_seconds of $CA is '$told', the served CRL says '$served'"
+[ "$(grep -c '^pki_crl_next_update_timestamp_seconds{' /tmp/metrics.txt)" = "${#CAS[@]}" ] \
+  && ok "pki_crl_next_update_timestamp_seconds: one per CA (${#CAS[@]})" || bad "pki_crl_next_update_timestamp_seconds: one per CA (${#CAS[@]})"
 # The issue above restarted that CA's responder, which is gone for a moment: asked until it is back.
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   up="$(grep -c '^pki_ocsp_responder_up{.*} 1$' /tmp/metrics.txt)"

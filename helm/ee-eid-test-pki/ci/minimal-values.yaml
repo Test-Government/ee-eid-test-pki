@@ -18,5 +18,7 @@ security:
   runAsUser: null
   runAsGroup: null
   fsGroup: null
+crlReissue:
+  enabled: false
 tests:
   enabled: false
