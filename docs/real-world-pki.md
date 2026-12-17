@@ -74,9 +74,9 @@ Key consequences for us:
 | CA | Role | Key / sig | Validity | Notes |
 |---|---|---|---|---|
 | `EEGovCA2025` | Root (self-signed) | ECC **secp384r1** / ecdsa-SHA384 | 2025-05-06 → 2040-05-05 | **No hyphen.** `O=Zetes Estonia OÜ`, `organizationIdentifier=NTREE-17066049`, `C=EE`. serial `29B917268F055A3B6136CEC781DBAAD51897AB0B`. BC `CA:TRUE, pathlen:1`. DER `http://crt.eidpki.ee/EEGovCA2025.crt` |
-| `ESTEID2025` | Issuing CA | ECC **secp384r1** / ecdsa-SHA384 | 2025-05-07 → 2040-05-03 | serial `50542B706B4AEFF8C23FE1B200E4CFBDB8251A57`. BC `CA:TRUE, pathlen:0`. DER `http://crt.eidpki.ee/ESTEID2025.crt` |
+| `ESTEID2025` | Issuing CA | ECC **secp384r1** / ecdsa-SHA384 | 2025-05-07 → 2040-05-03 | serial `50542B706B4AEFF8C23FE1B200E4CFBDB8251A57`. BC `CA:TRUE, pathlen:0`. **No `extendedKeyUsage` extension** — [C] live-decoded 2026-09-03; extensions are BC, AKI, certificatePolicies, CRLDP, SKI, KU only. OCSP responder must therefore be a **delegated** signer (see §4 endpoints). DER `http://crt.eidpki.ee/ESTEID2025.crt` |
 | `Test EEGovCA2025` | Test root | ECC P-384 / SHA384 | 2024-11-04 → 2039-11-04 | Prefix is `Test ` (space), not `TEST of `. serial `50766EC3F6638733A1B18D676510AB01674D21A6`. DER `http://crt-test.eidpki.ee/testEEGovCA2025.crt` |
-| `Test ESTEID2025` | Test issuing CA | ECC P-384 / SHA384 | 2024-11-04 → 2039-11-03 | serial `36D5F182C258172F6BE4EA66DA3D8B72C9D962D9`. DER `http://crt-test.eidpki.ee/testESTEID2025.crt`, CRL `http://crl-test.eidpki.ee/testESTEID2025.crl` |
+| `Test ESTEID2025` | Test issuing CA | ECC P-384 / SHA384 | 2024-11-04 → 2039-11-03 | serial `36D5F182C258172F6BE4EA66DA3D8B72C9D962D9`. **No `extendedKeyUsage` extension** — [C] live-decoded 2026-09-03, extension set identical to production `ESTEID2025`. DER `http://crt-test.eidpki.ee/testESTEID2025.crt`, CRL `http://crl-test.eidpki.ee/testESTEID2025.crl` |
 
 **A1 — legacy generation (SK ID Solutions / IDEMIA, no longer issuing; serviced to ~2030):**
 
@@ -328,6 +328,16 @@ certificates page). Example: `TEST_of_EID-SK_2016.pem.crt`, `TEST_EID-Q_2021E.pe
 format `PNO<CC>-<code>-<suffix>-<Q|NQ>`: e.g. `PNOEE-40404040009-MOCK-Q`,
 `PNOEE-50001029996-DEMO-Q`, non-qual `PNOLT-40504049999-MOCK-NQ`, refusal
 `PNOEE-30403039917-MOCK-Q`, timeout `PNOEE-30403039983-MOCK-Q`.
+- **The responder signing model differs between the two ID-card chains.** `ESTEID2018` carries
+  EKU critical `OCSPSigning, clientAuth, emailProtection` on the CA certificate itself (§2.1 A1),
+  so it is permitted to sign its own OCSP responses. `ESTEID2025` has **no `extendedKeyUsage`
+  extension at all** — [C], live-decoded 2026-09-03, **both production and test** (§2.1 A2), so
+  under RFC 6960 §4.2.2.2 its responses must be signed by a
+  **delegated responder certificate** — issued by the CA and carrying `id-kp-OCSPSigning`
+  (`1.3.6.1.5.5.7.3.9`), conventionally also `id-pkix-ocsp-nocheck`. Clients do enforce this: the
+  Web eID authtoken-validation library calls `OcspResponseValidator.validateHasSigningExtension`
+  on both its AIA and fallback OCSP services, and rejects a response signed directly by a CA that
+  lacks the EKU.
 
 ---
 
