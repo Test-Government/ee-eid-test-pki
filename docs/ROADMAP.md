@@ -52,6 +52,34 @@ isikukood / `serialNumber`, `userCertificate;binary`). Planned as a **separate c
 sync with the same reload-trigger pattern the OCSP responder already uses. Requires a
 DN/DIT/schema fidelity-mapping section in [`docs/real-world-pki.md`](real-world-pki.md) first.
 
+### Current CRLs
+**Done.** A container issues every CA's CRL anew at each start (`CRL_REISSUE_ON_START`, default
+`1`), and `POST /crl` / `POST /cas/{ca}/crl` of the management API do the same on demand. On
+Kubernetes the chart's CronJob (`crlReissue`, on by default, every twelve hours) calls
+`POST /crl`: each run is a Job with its status and log. `pki_crl_this_update_timestamp_seconds`
+and `pki_crl_next_update_timestamp_seconds` say how old each CA's CRL is, whoever issued it.
+`gen-crl.sh` takes a per-CA `flock`, so two callers never write one CRL at once. Before, a
+container served the CRLs of its image's build, formally expired a week after it; TARA-Login,
+which accepts revocation data at most 24 h old, rejected them (seen 2026-12-14, image
+`sha-9d69af2`).
+
+**Not planned.** A schedule inside the container: Kubernetes is the target, and with
+`docker run` or compose the call of `POST /crl` is the operator's to schedule.
+
+**Known limits.**
+- The lock covers CRL generation, not the API's multi-step index change (`_idx_set`): a re-issue
+  can publish a CRL that misses a status change being written at that moment; the status
+  handler's own `gen-crl.sh` call replaces it right after.
+- `flock` does not serialise pods that share a volume; the chart's default is one replica.
+- Consumers get the change only with a new image tag, and the CronJob with a new chart version.
+- The CronJob is not proven in a cluster by this repository: the chart's gate renders and
+  validates it, the lab runs it.
+- A CA's CRL number starts again from the baked one when the PKI is generated anew (a pod
+  without a kept volume that is replaced), while `thisUpdate` goes on: a relying party that
+  keeps the CRL with the higher number would hold on to the old one. Older than this change;
+  the schedule makes the step back larger. Seeding the number from the clock would end it.
+- Nothing alerts on an old CRL: the two metrics are there for a rule, and no rule is shipped.
+
 ## Planned — management console
 
 ### Management API backend

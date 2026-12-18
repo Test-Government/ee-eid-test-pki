@@ -106,5 +106,14 @@ extraVolumes:
 extraVolumeMounts:
   - name: extra
     mountPath: /extra
+crlReissue:
+  enabled: true
+  schedule: "*/30 * * * *"
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 5
+  resources:
+    limits:
+      cpu: 50m
+      memory: 16Mi
 tests:
   enabled: true

@@ -21,8 +21,8 @@ image:
   digest: ""
   # -- When the kubelet pulls the image.
   pullPolicy: IfNotPresent
-  # -- Names of the pull secrets, as `- name: <secret>`. Used by the PKI's pod and the
-  # `helm test` pod.
+  # -- Names of the pull secrets, as `- name: <secret>`. Used by the PKI's pod, the
+  # `helm test` pod and the pods of the CRL CronJob.
   pullSecrets: []
 
 urls:
@@ -179,11 +179,11 @@ terminationGracePeriodSeconds: 30
 
 # -- Annotations of the PKI's pod.
 podAnnotations: {}
-# -- Extra labels of the PKI's pod and the `helm test` pod.
+# -- Extra labels of the PKI's pod, the `helm test` pod and the pods of the CRL CronJob.
 podLabels: {}
-# -- Node selector of the PKI's pod and the `helm test` pod.
+# -- Node selector of the PKI's pod, the `helm test` pod and the pods of the CRL CronJob.
 nodeSelector: {}
-# -- Tolerations of the PKI's pod and the `helm test` pod.
+# -- Tolerations of the PKI's pod, the `helm test` pod and the pods of the CRL CronJob.
 tolerations: []
 # -- Affinity of the PKI's pod.
 affinity: {}
@@ -194,6 +194,24 @@ priorityClassName: ""
 extraVolumes: []
 # -- Extra volume mounts of the PKI's container.
 extraVolumeMounts: []
+
+# A CronJob that has every CA's CRL issued anew (`POST /crl` of the management API). The PKI
+# issues its CRLs at each start and when a certificate's status changes; a pod that keeps running
+# would otherwise serve CRLs as old as its start, and after seven days expired ones.
+crlReissue:
+  # -- Render the CronJob. Switch it off for a test that needs an old or expired CRL, together
+  # with `CRL_REISSUE_ON_START=0` in `extraEnv`. Not rendered with `replicaCount: 0`.
+  enabled: true
+  # -- When it runs, in cron syntax, in the cluster's time zone. The default is every twelve
+  # hours: a relying party that takes revocation data at most 24 hours old stays inside that.
+  schedule: "17 */12 * * *"
+  # -- Requests and limits of the CronJob's container, which runs one `wget`. Empty by default;
+  # a namespace with a quota on compute resources needs them set.
+  resources: {}
+  # -- Finished runs that succeeded and are kept, for their status and log.
+  successfulJobsHistoryLimit: 3
+  # -- Finished runs that failed and are kept.
+  failedJobsHistoryLimit: 3
 
 tests:
   # -- Render the `helm test` pod: it fetches the root trust bundle and calls the management

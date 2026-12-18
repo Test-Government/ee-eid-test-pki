@@ -50,6 +50,7 @@ jobs:
       # user, no capability, no way to gain one. Every later step runs against this container.
       - name: Start container
         run: |
+          echo "STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
           docker run -d --name eidpki \
             --cap-drop ALL --security-opt no-new-privileges \
             -p 8080:8080 -p 8081:8081 -p 8082:8082 -p 8083:8083 \
@@ -78,7 +79,7 @@ jobs:
       - name: Smoke test
         run: |
           docker cp eidpki:/pki/out ./pki-out
-          bash docker/smoke-test.sh ./pki-out
+          SMOKE_STARTED_AT="$STARTED_AT" bash docker/smoke-test.sh ./pki-out
 
       # The toolkit's own checks, run inside the container on what the image baked: the chains
       # of the ID-card leaves, and the Mobile-ID leaves against the profile verify-mobileid.sh

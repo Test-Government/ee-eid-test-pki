@@ -2,6 +2,9 @@
 # Smoke-test a running eid-test-pki container's HTTP + CRL + OCSP + API + metrics endpoints.
 #   smoke-test.sh <out-dir> [http-base] [ocsp-base] [api-base] [metrics-base]
 #   SMOKE_OCSP_SIGNER=delegated  the container runs with OCSP_SIGNER=delegated (default: ca)
+#   SMOKE_STARTED_AT=<epoch>     taken just before the container was started: every CRL it serves
+#                                must have been issued since (the start issues them anew). Unset:
+#                                not checked.
 # <out-dir> is a copy of the container's /pki/out (docker cp eidpki:/pki/out <dir>),
 # needed because OCSP/verify require the container's own CA + leaf certs.
 # The management-API section mutates container state (issues + revokes a leaf),
@@ -45,6 +48,17 @@ for ca in "${CAS[@]}"; do
     bad "CRL $ca"
   fi
 done
+# A CRL of the image's build would be as old as the image, and expired a week after it.
+if [ -n "${SMOKE_STARTED_AT:-}" ]; then
+  for ca in "${CAS[@]}"; do
+    issued="$(openssl crl -inform DER -in "/tmp/$ca.crl" -noout -lastupdate -dateopt iso_8601 2>/dev/null | sed 's/^lastUpdate=//')"
+    if [ -n "$issued" ] && [ "$(date -u -d "$issued" +%s)" -ge "$SMOKE_STARTED_AT" ]; then
+      ok "CRL $ca was issued at the container's start ($issued)"
+    else
+      bad "CRL $ca was issued at the container's start (lastUpdate '$issued', started at $SMOKE_STARTED_AT)"
+    fi
+  done
+fi
 
 echo "=== OCSP: every baked leaf ==="
 for sample in "${SAMPLES[@]}"; do
@@ -171,6 +185,24 @@ lu2="$(crl_last_update)"
   && ok "back-to-back status changes -> distinct CRL lastUpdate ($lu1 / $lu2)" \
   || bad "back-to-back status changes -> distinct CRL lastUpdate ($lu1 / $lu2)"
 
+# POST issues a CRL anew: the answer names the next CRL number, and that CRL is the one served.
+crl_number() {
+  curl -fsS "$HTTP/crl/$CA.crl" -o /tmp/cn.crl 2>/dev/null \
+    && openssl crl -inform DER -in /tmp/cn.crl -noout -crlnumber 2>/dev/null | sed 's/^crlNumber=\(0x\)\{0,1\}//'
+}
+n1="$(crl_number)"
+answer="$(curl -fsS -X POST -H 'Accept: application/json' "$API/cas/$CA/crl" 2>/dev/null)"
+n2="$(crl_number)"
+[ -n "$n1" ] && [ -n "$n2" ] && [ "$((16#$n2))" -eq "$((16#$n1 + 1))" ] && [ "$(printf '%s' "$answer" | jq -r .crlNumber)" = "$n2" ] \
+  && ok "POST /cas/$CA/crl -> the next CRL, served (number $n1 -> $n2)" \
+  || bad "POST /cas/$CA/crl -> the next CRL, served (number '$n1' -> '$n2', answer: $answer)"
+[ "$(curl -fsS -X POST -H 'Accept: application/json' "$API/crl" 2>/dev/null | jq '.reissued | length')" = "${#CAS[@]}" ] \
+  && ok "POST /crl -> every CA's CRL (${#CAS[@]})" || bad "POST /crl -> every CA's CRL (${#CAS[@]})"
+[ "$(code -X POST "$API/cas/community-nosuch/crl")" = 404 ] \
+  && ok "POST /cas/<unknown>/crl -> 404" || bad "POST /cas/<unknown>/crl -> 404"
+[ "$(code -X POST "$API/cas/$CA/leaves/crl")" = 404 ] \
+  && ok "POST /cas/$CA/leaves/crl (a deeper path) -> 404" || bad "POST /cas/$CA/leaves/crl (a deeper path) -> 404"
+
 echo "=== Management API: what it refuses ==="
 # A name over the 128 characters the spec allows is a bad request, not a failed issue (500).
 LONG="$(printf 'A%.0s' $(seq 1 129))"
@@ -225,7 +257,8 @@ else
 fi
 for name in http_server_requests_seconds_bucket http_server_requests_seconds_sum http_server_requests_seconds_count \
             pki_ocsp_responder_seconds_bucket process_cpu_seconds_total process_resident_memory_bytes \
-            pki_process_cpu_seconds_total pki_identities_issued; do
+            pki_process_cpu_seconds_total pki_identities_issued \
+            pki_crl_this_update_timestamp_seconds pki_crl_next_update_timestamp_seconds; do
   grep -q "^${name}[{ ]" /tmp/metrics.txt && ok "metrics: $name" || bad "metrics: $name"
 done
 # One OCSP request (openssl posts it) moves the request count of its CA by one, and the count of
@@ -261,6 +294,15 @@ grep -q 'http_server_requests_seconds_bucket{.*le="0.005"}' /tmp/metrics.txt \
 # What the PKI holds: the baked identity of that CA and the one issued above.
 [ "$(value "pki_identities_issued{ca=\"$CA\"}")" = 2 ] \
   && ok "pki_identities_issued: 2 under $CA" || bad "pki_identities_issued: 2 under $CA (got: $(value "pki_identities_issued{ca=\"$CA\"}"))"
+# The CRL's times in the metrics are those of the CRL that is served.
+curl -fsS "$HTTP/crl/$CA.crl" -o /tmp/age.crl 2>/dev/null
+served="$(date -u -d "$(openssl crl -inform DER -in /tmp/age.crl -noout -lastupdate -dateopt iso_8601 2>/dev/null | sed 's/^lastUpdate=//')" +%s 2>/dev/null)"
+told="$(value "pki_crl_this_update_timestamp_seconds{ca=\"$CA\"}")"
+[ -n "$served" ] && [ "$told" = "$served" ] \
+  && ok "pki_crl_this_update_timestamp_seconds: the thisUpdate of the served CRL of $CA" \
+  || bad "pki_crl_this_update_timestamp_seconds of $CA is '$told', the served CRL says '$served'"
+[ "$(grep -c '^pki_crl_next_update_timestamp_seconds{' /tmp/metrics.txt)" = "${#CAS[@]}" ] \
+  && ok "pki_crl_next_update_timestamp_seconds: one per CA (${#CAS[@]})" || bad "pki_crl_next_update_timestamp_seconds: one per CA (${#CAS[@]})"
 # The issue above restarted that CA's responder, which is gone for a moment: asked until it is back.
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   up="$(grep -c '^pki_ocsp_responder_up{.*} 1$' /tmp/metrics.txt)"

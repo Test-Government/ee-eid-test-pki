@@ -139,6 +139,7 @@ Dockerfile passes only the arguments it declares.
 | `PKI_OCSP_BASE` | `http://host.docker.internal:8081` | build, run | base of the OCSP URLs, as `PKI_HTTP_BASE` |
 | `FRESH_CA` | unset | build, run | `1` = mint a new CA set instead of adopting the pinned one. It acts when the PKI is generated: at build, or at start with `REGENERATE=1` or an empty `/pki/out` |
 | `REGENERATE` | `0` | run | `1` = run `build-all.sh` at every start: the CAs are adopted again (or minted, with `FRESH_CA=1`), the sample leaves are issued again (same keys, new certificates and serial numbers; the earlier ones stay valid in the CA's index), CRLs and trust bundles are rewritten. Leaves issued otherwise are kept. Without it the PKI is generated at start only when `/pki/out/ca` is missing (an empty volume) |
+| `CRL_REISSUE_ON_START` | `1` | run | `1` = every CA's CRL is issued anew at each start, before anything serves it: new `thisUpdate`, `nextUpdate` seven days later, the next CRL number, the same revoked entries. A baked CRL is as old as the image and expires a week after its build. `0` = the CRLs stay as they are, for a test that needs an old one; any other value stops the container. A container that keeps running does not issue them again by itself: `POST /crl` of the management API does, and the Helm chart calls it on a schedule (its `crlReissue`); with `docker run` or compose that call is yours to schedule |
 | `SMARTID_SAMPLE` | `0` | run | `1` = the generation also issues the two Smart-ID sample identities (RSA-6144, slow). Not a build argument, so it needs `REGENERATE=1` or an empty `/pki/out` |
 | `SMARTID_KEY_BITS` | `6144` | run | RSA key size of Smart-ID leaves, read whenever one is issued; `2048` for speed. Not a build argument |
 | `PERSON_C` | `EE` | per command | country of a leaf: subject `C` and the `PNO<CC>-` prefix. For `gen-leaf.sh` / `gen-p12.sh` (`docker exec -e PERSON_C=LT …`); the management API sets it from `?country=` |
@@ -481,6 +482,8 @@ curl -s http://localhost:8083/metrics
 | `pki_ocsp_responder_up` | gauge | `ca` | 1 while the CA's responder process runs |
 | `pki_ocsp_responder_starts_total` | counter | `ca` | times the responder was started: once with the container, again after every certificate its CA issued and every status change |
 | `pki_identities_issued` | gauge | `ca` | identities the PKI holds under that issuing CA, the baked samples included |
+| `pki_crl_this_update_timestamp_seconds` | gauge | `ca` | when the CA's current CRL was issued (its `thisUpdate`), as seconds since the epoch. `time()` minus this is the CRL's age |
+| `pki_crl_next_update_timestamp_seconds` | gauge | `ca` | when the CA's current CRL runs out (its `nextUpdate`) |
 | `process_cpu_seconds_total` | counter | | CPU time of all processes of the container together (the control group's figure, so short-lived processes are in it) |
 | `process_resident_memory_bytes` | gauge | | resident memory of all processes together; a page two processes share is counted twice |
 | `pki_process_cpu_seconds_total` | counter | `process`, `ca` | CPU time by kind of long-lived process: `nginx`, `ocsp-responder` (one per `ca`), `fcgiwrap`, `entrypoint`. It does not go back when a responder is restarted |
@@ -555,6 +558,7 @@ disabled comes from those endpoints on 8080/8081, not this API). JSON errors are
 | `GET /ocsp` · `GET /crl` | — | availability status |
 | `PUT /ocsp` · `PUT /crl` | `{"enabled":false}` | global outage toggle (**503** when disabled) |
 | `PUT /cas/{ca}/ocsp` · `PUT /cas/{ca}/crl` | `{"enabled":false}` | per-CA outage toggle |
+| `POST /crl` · `POST /cas/{ca}/crl` | — | issue the CRL anew, every CA's or one CA's (a root has one too): new `thisUpdate` and `nextUpdate`, the next CRL number, the same revoked entries. JSON answers `{ca, crlNumber, thisUpdate, nextUpdate}`, for every CA under `reissued` |
 | `GET /leaves` `[?ca=ID]` | — | list leaves (JSON adds subject, serial, notAfter, status) |
 | `GET /cas/{ca}/leaves` | — | list a CA's leaves |
 | `POST /cas/{ca}/leaves` | `{"code","surname","given","type","email"?}` | issue an identity (`type` = `auth`/`sign`/`both`) |

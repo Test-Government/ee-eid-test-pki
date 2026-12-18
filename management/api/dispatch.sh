@@ -15,6 +15,7 @@
 #   GET  /ocsp | /crl                                   availability status
 #   PUT  /ocsp | /crl                    {enabled}      global outage toggle (503 when disabled)
 #   PUT  /cas/{ca}/ocsp | /cas/{ca}/crl  {enabled}      per-CA outage toggle
+#   POST /crl | /cas/{ca}/crl                           issue the CRL anew (every CA's / one CA's)
 #   GET  /leaves [?ca=ID]                               list issued leaves (all / filtered)
 #   GET  /cas/{ca}/leaves                               list a CA's leaves
 #   POST /cas/{ca}/leaves                {code,surname,given,type,email?}   issue (type auth|sign|both)
@@ -233,6 +234,49 @@ set_availability() {  # set_availability <ocsp|crl> <ca-or-empty>  (PUT {enabled
   fi
 }
 
+# _crl_reissue <ca>: issues the CA's CRL anew and prints it as one JSON object. The revoked
+# entries are the index's, as they were: only thisUpdate, nextUpdate and the CRL number move.
+# Returns 1 with gen-crl's output on stdout when the CRL could not be issued.
+_crl_reissue() {
+  local ca="$1" out info
+  out="$(cd "$OUT" && bash "$SCRIPTS/gen-crl.sh" "$ca" 2>&1)" || { printf '%s' "$out"; return 1; }
+  # gen-crl.sh's last line, written while it held the CA's lock: the CRL this call issued, not
+  # whatever is in the file by now.
+  info="$(printf '%s\n' "$out" | sed -n 's/^issued: //p' | tail -1)"
+  [ -n "$info" ] || { printf '%s' "$out"; return 1; }
+  jq -n --arg ca "$ca" \
+    --arg n "$(printf '%s' "$info" | sed -n 's/.*crlNumber=\(0x\)\{0,1\}\([0-9A-Fa-f]*\).*/\2/p')" \
+    --arg t "$(printf '%s' "$info" | sed -n 's/.*lastUpdate=\([0-9-]*\) \([0-9:]*Z\).*/\1T\2/p')" \
+    --arg x "$(printf '%s' "$info" | sed -n 's/.*nextUpdate=\([0-9-]*\) \([0-9:]*Z\).*/\1T\2/p')" \
+    '{ca:$ca, crlNumber:$n, thisUpdate:$t, nextUpdate:$x}'
+}
+
+reissue_crl() {  # reissue_crl <ca-or-empty>  (POST: one CA's CRL, or every CA's)
+  local ca="$1" one id results=()
+  if [ -n "$ca" ]; then
+    ca_exists "$ca" && [ -f "$OUT/ca/$ca/ca.cnf" ] || { notfound "unknown ca: $ca"; return; }
+    one="$(_crl_reissue "$ca")" || { err "gen-crl failed: $one"; return; }
+    if want_json; then hdr "200 OK" "application/json"; printf '%s\n' "$one"
+    else ok "CRL of $ca issued anew: number $(printf '%s' "$one" | jq -r .crlNumber), thisUpdate $(printf '%s' "$one" | jq -r .thisUpdate)"; fi
+    return
+  fi
+  # Every CA is tried, as at the container's start: one that fails does not keep the others old.
+  local cnf failed=""
+  for cnf in "$OUT"/ca/*/ca.cnf; do
+    [ -f "$cnf" ] || continue
+    id="$(basename "$(dirname "$cnf")")"
+    ca_exists "$id" || continue   # a directory an older image left on a kept volume: no CA of this one
+    if one="$(_crl_reissue "$id")"; then results+=("$one"); else failed="$failed $id"; fi
+  done
+  [ -z "$failed" ] || { err "gen-crl failed for:$failed (issued anew: ${#results[@]}; the others keep the CRL they had)"; return; }
+  if want_json; then
+    hdr "200 OK" "application/json"
+    if [ ${#results[@]} -gt 0 ]; then printf '%s\n' "${results[@]}" | jq -s '{reissued: .}'; else printf '{"reissued":[]}\n'; fi
+  else
+    ok "CRLs issued anew: ${#results[@]}"
+  fi
+}
+
 list_leaves() {  # list_leaves <ca-filter-or-empty>
   local ca="$1" f rel family caid base stem type idpart country code objs=()
   for f in "$OUT"/leaves/*/*/PNO*-*/PNO*-*.crt; do
@@ -384,6 +428,7 @@ ee-eid-test-pki management API   (append ?format=json or send Accept: applicatio
   GET  /ocsp | /crl                                  availability status
   PUT  /ocsp | /crl                    {enabled}     global outage toggle (503 when disabled)
   PUT  /cas/{ca}/ocsp | /cas/{ca}/crl  {enabled}     per-CA outage toggle
+  POST /crl | /cas/{ca}/crl                          issue the CRL anew (every CA's / one CA's)
   GET  /leaves [?ca=ID]                              list issued leaves
   GET  /cas/{ca}/leaves                              list a CA's leaves
   POST /cas/{ca}/leaves                {code,surname,given,type,email?}
@@ -423,6 +468,9 @@ case "$method" in
   POST)
     case "$path" in
       "/cas/"*/"leaves")      do_issue "$(sane "${seg[1]}")" ;;
+      "/crl")                 reissue_crl "" ;;
+      "/cas/"*/"crl")         # three segments exactly: a deeper path that ends in /crl is no route
+                              if [ "${#seg[@]}" -eq 3 ]; then reissue_crl "$(sane "${seg[1]}")"; else route_notfound; fi ;;
       *)                      route_notfound ;;
     esac ;;
   PUT)

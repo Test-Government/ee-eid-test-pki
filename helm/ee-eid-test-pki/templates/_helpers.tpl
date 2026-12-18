@@ -51,6 +51,18 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{/*
+Labels of the CronJob that has the CRLs issued anew, of its Jobs and of their pods. As for the
+helm test pod: a name label of their own, so the Service never selects them.
+*/}}
+{{- define "ee-eid-test-pki.crlReissueLabels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+app.kubernetes.io/name: {{ printf "%s-crl" (include "ee-eid-test-pki.name" . | trunc 59 | trimSuffix "-") }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: crl-reissue
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/*
 Name of the ServiceAccount the pods run as.
 */}}
 {{- define "ee-eid-test-pki.serviceAccountName" -}}

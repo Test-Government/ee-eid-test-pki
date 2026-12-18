@@ -117,12 +117,12 @@ for kube in $kube_versions; do
     done
 done
 
-step "the chart renders a Deployment, a Service, a ServiceAccount, the helm test Pod, a ServiceMonitor and no other kind"
+step "the chart renders a Deployment, a Service, a ServiceAccount, the helm test Pod, the CronJob of the CRLs, a ServiceMonitor and no other kind"
 # Every variant taken together. A Secret, a ConfigMap, a claim or an object of another custom
 # resource type fails here until this line names it, and the chart's README with it.
 kinds=$(sort -u build/chart/kinds.txt | tr '\n' ' ')
-[ "$kinds" = "Deployment Pod Service ServiceAccount ServiceMonitor " ] \
-    || fail "the variants render the kinds '$kinds', not 'Deployment Pod Service ServiceAccount ServiceMonitor '"
+[ "$kinds" = "CronJob Deployment Pod Service ServiceAccount ServiceMonitor " ] \
+    || fail "the variants render the kinds '$kinds', not 'CronJob Deployment Pod Service ServiceAccount ServiceMonitor '"
 helm template gate "$chart" --namespace gate -f "$chart/ci/default-values.yaml" | grep -q '^kind: ServiceMonitor$' \
     && fail "the defaults render a ServiceMonitor: a cluster without the Prometheus Operator would refuse the chart"
 printf '%s\n' "$kinds"

@@ -4,7 +4,7 @@ Chart version {{ template "chart.version" . }}. Kubernetes {{ template "chart.ku
 
 [ee-eid-test-pki](https://github.com/Test-Government/ee-eid-test-pki), a test PKI that
 reproduces the Estonian eID certificate hierarchies, on Kubernetes: one Deployment with one
-pod, one Service with four ports, a ServiceAccount. A test tool: maintained on a best-effort
+pod, one Service with four ports, a ServiceAccount, and a CronJob that keeps the CRLs current. A test tool: maintained on a best-effort
 basis, no support promise, never for production. Its CA keys are public.
 
 Licence: MIT, the licence of the repository this chart is part of.
@@ -94,6 +94,7 @@ leaves them to the Prometheus.
 | `pki_ocsp_responder_seconds` (histogram) | `ca` | the part of an OCSP request spent at that CA's responder, waiting for it included. Each CA has one `openssl ocsp` process that answers one request at a time: when this grows and nginx's own share does not, that responder is the limit |
 | `pki_ocsp_responder_up`, `pki_ocsp_responder_starts_total` | `ca` | whether the responder runs, and how often it was started: a responder is restarted whenever its CA issues or revokes a certificate |
 | `pki_identities_issued` (gauge) | `ca` | identities the PKI holds, the baked samples included |
+| `pki_crl_this_update_timestamp_seconds`, `pki_crl_next_update_timestamp_seconds` (gauges) | `ca` | when the CA's current CRL was issued and when it runs out, as seconds since the epoch: `time() - pki_crl_this_update_timestamp_seconds` is the age a relying party sees |
 | `process_cpu_seconds_total`, `process_resident_memory_bytes` | | all processes of the container together |
 | `pki_process_cpu_seconds_total`, `pki_process_resident_memory_bytes` | `process`, `ca` | the same by kind of process: `nginx`, `ocsp-responder` (per CA), `fcgiwrap`, `entrypoint`. A responder at one full CPU is a responder that cannot answer faster |
 
@@ -102,6 +103,35 @@ metrics are the same in every Test-Government mock. An outage switched on throug
 management API shows as `status="503"`, a responder that is down as `502`. The metrics port
 has no authentication and tells what the PKI was asked; it issues nothing.
 docs/docker.md, "Metrics", has the cost of the counting.
+
+## Current CRLs
+
+The PKI issues every CA's CRL when its pod starts and when a certificate's status changes, with
+a `nextUpdate` seven days later. In between it does not: so the chart has a CronJob,
+`<fullname>-crl`, that calls `POST /crl` of the management API through the Service, by default
+every twelve hours. A relying party that takes revocation data at most 24 hours old stays
+inside that.
+
+```yaml
+crlReissue:
+  enabled: true              # the default
+  schedule: "17 */12 * * *"  # cron syntax, the cluster's time zone
+```
+
+- Each run is a Job: `kubectl get jobs -l app.kubernetes.io/component=crl-reissue` lists the
+  last ones with their status, and a run fails when the PKI could not issue a CA's CRL.
+- `kubectl create job --from=cronjob/<fullname>-crl crl-now` runs it at once.
+- The pod is the PKI's own image, for its `wget`: no second image to mirror. It has the PKI's
+  security context and no token.
+- A namespace with a quota on compute resources needs `crlReissue.resources` set, or the runs
+  are refused. `podLabels`, `nodeSelector`, `tolerations` and `image.pullSecrets` apply to this
+  pod as well.
+- A namespace with a default-deny NetworkPolicy needs a rule that lets this pod reach the
+  management port.
+- For a test that needs an old or expired CRL, switch it off, and set `CRL_REISSUE_ON_START=0`
+  in `extraEnv` if the pod may restart.
+- `pki_crl_this_update_timestamp_seconds` (see Metrics) says how old each CRL is, whether or
+  not the CronJob runs.
 
 ## Addresses in certificates
 

@@ -309,6 +309,20 @@ function processLabels(kind) {
     return at < 0 ? 'process=' + label(kind) : 'process=' + label(kind.slice(0, at)) + ',ca=' + label(kind.slice(at + 1));
 }
 
+// When each CA's CRL was issued and when it runs out, as seconds since the epoch: the file
+// gen-crl.sh writes beside the CRL (<out>/ca/<ca>/crl/<ca>.crl.times, "<thisUpdate> <nextUpdate>").
+function crlTimes(outDir) {
+    const times = {};
+    const cas = list(outDir + '/ca');
+    for (let i = 0; i < cas.length; i++) {
+        const found = /^([0-9]+) ([0-9]+)\s*$/.exec(read(outDir + '/ca/' + cas[i] + '/crl/' + cas[i] + '.crl.times'));
+        if (found) {
+            times[cas[i]] = [found[1], found[2]];
+        }
+    }
+    return times;
+}
+
 // Identities the PKI holds, per issuing CA: <out>/leaves/<family>/<ca>/PNO<CC>-<code>. Those the
 // image baked are among them.
 function identities(outDir) {
@@ -430,6 +444,18 @@ function render(r) {
     const issuers = Object.keys(held).sort();
     for (let i = 0; i < issuers.length; i++) {
         out.push('pki_identities_issued{ca=' + label(issuers[i]) + '} ' + held[issuers[i]]);
+    }
+    const crls = crlTimes(r.variables.pki_out_dir);
+    const crlCas = Object.keys(crls).sort();
+    out.push('# HELP pki_crl_this_update_timestamp_seconds When the CA\'s current CRL was issued (its thisUpdate), as seconds since the epoch. time() minus this is the age a relying party sees.');
+    out.push('# TYPE pki_crl_this_update_timestamp_seconds gauge');
+    for (let i = 0; i < crlCas.length; i++) {
+        out.push('pki_crl_this_update_timestamp_seconds{ca=' + label(crlCas[i]) + '} ' + crls[crlCas[i]][0]);
+    }
+    out.push('# HELP pki_crl_next_update_timestamp_seconds When the CA\'s current CRL runs out (its nextUpdate), as seconds since the epoch.');
+    out.push('# TYPE pki_crl_next_update_timestamp_seconds gauge');
+    for (let i = 0; i < crlCas.length; i++) {
+        out.push('pki_crl_next_update_timestamp_seconds{ca=' + label(crlCas[i]) + '} ' + crls[crlCas[i]][1]);
     }
 
     r.headersOut['Content-Type'] = 'text/plain; version=0.0.4; charset=utf-8';

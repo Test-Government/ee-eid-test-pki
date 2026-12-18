@@ -4,7 +4,7 @@ Chart version 0.1.0-SNAPSHOT. Kubernetes >=1.25.0-0.
 
 [ee-eid-test-pki](https://github.com/Test-Government/ee-eid-test-pki), a test PKI that
 reproduces the Estonian eID certificate hierarchies, on Kubernetes: one Deployment with one
-pod, one Service with four ports, a ServiceAccount. A test tool: maintained on a best-effort
+pod, one Service with four ports, a ServiceAccount, and a CronJob that keeps the CRLs current. A test tool: maintained on a best-effort
 basis, no support promise, never for production. Its CA keys are public.
 
 Licence: MIT, the licence of the repository this chart is part of.
@@ -94,6 +94,7 @@ leaves them to the Prometheus.
 | `pki_ocsp_responder_seconds` (histogram) | `ca` | the part of an OCSP request spent at that CA's responder, waiting for it included. Each CA has one `openssl ocsp` process that answers one request at a time: when this grows and nginx's own share does not, that responder is the limit |
 | `pki_ocsp_responder_up`, `pki_ocsp_responder_starts_total` | `ca` | whether the responder runs, and how often it was started: a responder is restarted whenever its CA issues or revokes a certificate |
 | `pki_identities_issued` (gauge) | `ca` | identities the PKI holds, the baked samples included |
+| `pki_crl_this_update_timestamp_seconds`, `pki_crl_next_update_timestamp_seconds` (gauges) | `ca` | when the CA's current CRL was issued and when it runs out, as seconds since the epoch: `time() - pki_crl_this_update_timestamp_seconds` is the age a relying party sees |
 | `process_cpu_seconds_total`, `process_resident_memory_bytes` | | all processes of the container together |
 | `pki_process_cpu_seconds_total`, `pki_process_resident_memory_bytes` | `process`, `ca` | the same by kind of process: `nginx`, `ocsp-responder` (per CA), `fcgiwrap`, `entrypoint`. A responder at one full CPU is a responder that cannot answer faster |
 
@@ -102,6 +103,35 @@ metrics are the same in every Test-Government mock. An outage switched on throug
 management API shows as `status="503"`, a responder that is down as `502`. The metrics port
 has no authentication and tells what the PKI was asked; it issues nothing.
 docs/docker.md, "Metrics", has the cost of the counting.
+
+## Current CRLs
+
+The PKI issues every CA's CRL when its pod starts and when a certificate's status changes, with
+a `nextUpdate` seven days later. In between it does not: so the chart has a CronJob,
+`<fullname>-crl`, that calls `POST /crl` of the management API through the Service, by default
+every twelve hours. A relying party that takes revocation data at most 24 hours old stays
+inside that.
+
+```yaml
+crlReissue:
+  enabled: true              # the default
+  schedule: "17 */12 * * *"  # cron syntax, the cluster's time zone
+```
+
+- Each run is a Job: `kubectl get jobs -l app.kubernetes.io/component=crl-reissue` lists the
+  last ones with their status, and a run fails when the PKI could not issue a CA's CRL.
+- `kubectl create job --from=cronjob/<fullname>-crl crl-now` runs it at once.
+- The pod is the PKI's own image, for its `wget`: no second image to mirror. It has the PKI's
+  security context and no token.
+- A namespace with a quota on compute resources needs `crlReissue.resources` set, or the runs
+  are refused. `podLabels`, `nodeSelector`, `tolerations` and `image.pullSecrets` apply to this
+  pod as well.
+- A namespace with a default-deny NetworkPolicy needs a rule that lets this pod reach the
+  management port.
+- For a test that needs an old or expired CRL, switch it off, and set `CRL_REISSUE_ON_START=0`
+  in `extraEnv` if the pod may restart.
+- `pki_crl_this_update_timestamp_seconds` (see Metrics) says how old each CRL is, whether or
+  not the CronJob runs.
 
 ## Addresses in certificates
 
@@ -189,13 +219,18 @@ dashboards, no autoscaling, no PodDisruptionBudget: one pod of a test tool.
 |-----|------|---------|-------------|
 | affinity | object | `{}` | Affinity of the PKI's pod. |
 | config.OCSP_SIGNER | string | `"ca"` | Who signs OCSP responses: `ca` (the CA's own key, the image's default) or `delegated` (a responder certificate per CA, as the real eID responders do; DigiDoc4j-based relying parties require it). |
+| crlReissue.enabled | bool | `true` | Render the CronJob. Switch it off for a test that needs an old or expired CRL, together with `CRL_REISSUE_ON_START=0` in `extraEnv`. Not rendered with `replicaCount: 0`. |
+| crlReissue.failedJobsHistoryLimit | int | `3` | Finished runs that failed and are kept. |
+| crlReissue.resources | object | `{}` | Requests and limits of the CronJob's container, which runs one `wget`. Empty by default; a namespace with a quota on compute resources needs them set. |
+| crlReissue.schedule | string | `"17 */12 * * *"` | When it runs, in cron syntax, in the cluster's time zone. The default is every twelve hours: a relying party that takes revocation data at most 24 hours old stays inside that. |
+| crlReissue.successfulJobsHistoryLimit | int | `3` | Finished runs that succeeded and are kept, for their status and log. |
 | extraEnv | list | `[]` | Further environment variables of the PKI's container, as Kubernetes `env` entries (`name` with `value` or `valueFrom`): `FRESH_CA`, `REGENERATE`, `SMARTID_SAMPLE`, `SMARTID_KEY_BITS`, `OCSP_SIGNER_DAYS` and the others of docs/docker.md. A name the chart sets itself is refused. |
 | extraVolumeMounts | list | `[]` | Extra volume mounts of the PKI's container. |
 | extraVolumes | list | `[]` | Extra volumes of the PKI's pod. |
 | fullnameOverride | string | `""` | Replaces the whole object name (default: the release name, with the chart name appended unless it already contains it). Set it when other configuration has to name the Service: the name is part of the addresses written into every certificate the PKI issues. |
 | image.digest | string | `""` | Image digest (`sha256:` and 64 hexadecimal digits). When set, the reference is `repository:tag@digest` and the digest decides what runs. |
 | image.pullPolicy | string | `"IfNotPresent"` | When the kubelet pulls the image. |
-| image.pullSecrets | list | `[]` | Names of the pull secrets, as `- name: <secret>`. Used by the PKI's pod and the `helm test` pod. |
+| image.pullSecrets | list | `[]` | Names of the pull secrets, as `- name: <secret>`. Used by the PKI's pod, the `helm test` pod and the pods of the CRL CronJob. |
 | image.repository | string | `"ghcr.io/test-government/ee-eid-test-pki"` | The PKI's image. Behind a registry mirror only this changes. |
 | image.tag | string | `""` | Image tag, `sha-<short commit>`. Required unless `digest` is set: the image has no version tags, and `latest` is refused. The image must run as a user other than root (uid 101). |
 | metrics.podAnnotations.enabled | bool | `false` | Put `prometheus.io/scrape`, `prometheus.io/port` and `prometheus.io/path` on the PKI's pod, for a Prometheus that finds its targets by these annotations (no operator needed). |
@@ -204,9 +239,9 @@ dashboards, no autoscaling, no PodDisruptionBudget: one pod of a test tool.
 | metrics.serviceMonitor.labels | object | `{}` | Extra labels of the ServiceMonitor, for a Prometheus that selects its monitors by label (`release: <name>` with kube-prometheus-stack). |
 | metrics.serviceMonitor.scrapeTimeout | string | `""` | How long one scrape may take, as a Prometheus duration. Empty: the default of that Prometheus. |
 | nameOverride | string | `""` | Replaces the chart name in object names and labels. |
-| nodeSelector | object | `{}` | Node selector of the PKI's pod and the `helm test` pod. |
+| nodeSelector | object | `{}` | Node selector of the PKI's pod, the `helm test` pod and the pods of the CRL CronJob. |
 | podAnnotations | object | `{}` | Annotations of the PKI's pod. |
-| podLabels | object | `{}` | Extra labels of the PKI's pod and the `helm test` pod. |
+| podLabels | object | `{}` | Extra labels of the PKI's pod, the `helm test` pod and the pods of the CRL CronJob. |
 | priorityClassName | string | `""` | Priority class of the PKI's pod. |
 | probes.liveness.enabled | bool | `true` | Restart the container when the PKI stops answering. |
 | probes.liveness.failureThreshold | int | `3` | Failed attempts before the container is restarted. |
@@ -241,7 +276,7 @@ dashboards, no autoscaling, no PodDisruptionBudget: one pod of a test tool.
 | serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty: the chart's full name when `create` is true, else `default`. |
 | terminationGracePeriodSeconds | int | `30` | Seconds between the stop signal and the kill. |
 | tests.enabled | bool | `true` | Render the `helm test` pod: it fetches the root trust bundle and calls the management API's `/health` through the Service. It exists only while `helm test` runs. |
-| tolerations | list | `[]` | Tolerations of the PKI's pod and the `helm test` pod. |
+| tolerations | list | `[]` | Tolerations of the PKI's pod, the `helm test` pod and the pods of the CRL CronJob. |
 | urls.httpBase | string | `http://<Service>.<namespace>.svc:<service.ports.http>` | Base of the CA-certificate and CRL addresses written into issued certificates (`PKI_HTTP_BASE`). Whoever validates a certificate must be able to reach it. |
 | urls.ocspBase | string | `http://<Service>.<namespace>.svc:<service.ports.ocsp>` | Base of the OCSP addresses written into issued certificates (`PKI_OCSP_BASE`). |
 | volumes.out.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim for `/pki/out`, where the PKI lives (CA databases, issued certificates and keys, CRLs). Empty: an `emptyDir`, on which the PKI is generated again from the pinned CA set whenever a pod starts, so that every certificate issued before is unknown to the new pod. |

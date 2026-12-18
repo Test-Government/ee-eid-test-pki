@@ -1,0 +1,96 @@
+suite: the CronJob that has the CRLs issued anew
+templates:
+  - templates/cronjob.yaml
+release:
+  name: pki
+  namespace: tools
+chart:
+  version: 9.9.9
+set:
+  image.tag: sha-0a1b2c3
+tests:
+  - it: is rendered by default and posts to /crl of the management API through the Service
+    asserts:
+      - isKind: {of: CronJob}
+      - equal: {path: metadata.name, value: pki-ee-eid-test-pki-crl}
+      - equal: {path: spec.schedule, value: "17 */12 * * *"}
+      - equal: {path: spec.concurrencyPolicy, value: Forbid}
+      - equal: {path: spec.successfulJobsHistoryLimit, value: 3}
+      - equal: {path: spec.failedJobsHistoryLimit, value: 3}
+      - equal: {path: spec.jobTemplate.spec.backoffLimit, value: 1}
+      - notExists: {path: "spec.jobTemplate.spec.template.spec.containers[0].resources"}
+      - equal: {path: spec.jobTemplate.spec.template.spec.restartPolicy, value: Never}
+      - lengthEqual: {path: spec.jobTemplate.spec.template.spec.containers, count: 1}
+      - equal: {path: "spec.jobTemplate.spec.template.spec.containers[0].command", value: [wget]}
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: ["-q", "-T", "120", "-O", "/dev/null", "--post-data", "{}", "http://pki-ee-eid-test-pki.tools.svc:8082/crl"]
+
+  - it: is not rendered when switched off
+    set:
+      crlReissue.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: is not rendered for a PKI that is stopped
+    set:
+      replicaCount: 0
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: takes the schedule and the history limits
+    set:
+      crlReissue.schedule: "@hourly"
+      crlReissue.successfulJobsHistoryLimit: 0
+      crlReissue.failedJobsHistoryLimit: 7
+    asserts:
+      - equal: {path: spec.schedule, value: "@hourly"}
+      - equal: {path: spec.successfulJobsHistoryLimit, value: 0}
+      - equal: {path: spec.failedJobsHistoryLimit, value: 7}
+
+  - it: has no resources unless they are set, and then its own
+    set:
+      resources: {limits: {memory: 256Mi}}
+      crlReissue.resources: {limits: {cpu: 50m, memory: 16Mi}}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value: {limits: {cpu: 50m, memory: 16Mi}}
+
+  - it: refuses a schedule that is not five fields
+    set:
+      crlReissue.schedule: "every day"
+    asserts:
+      - failedTemplate: {errorPattern: "schedule"}
+
+  - it: runs the PKI's own image, so that a mirror needs no second one
+    set:
+      image.repository: mirror.example.invalid/pki
+      image.pullSecrets:
+        - name: pull-secret
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: mirror.example.invalid/pki:sha-0a1b2c3
+      - equal: {path: spec.jobTemplate.spec.template.spec.imagePullSecrets, value: [{name: pull-secret}]}
+
+  - it: follows the Service's port and name
+    set:
+      fullnameOverride: eid-test-pki
+      service.ports.management: 82
+    asserts:
+      - equal: {path: metadata.name, value: eid-test-pki-crl}
+      - equal: {path: "spec.jobTemplate.spec.template.spec.containers[0].args[7]", value: "http://eid-test-pki.tools.svc:82/crl"}
+
+  - it: has labels the Service does not select, and no token of the ServiceAccount
+    asserts:
+      - equal: {path: 'spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"]', value: ee-eid-test-pki-crl}
+      - equal: {path: 'spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]', value: crl-reissue}
+      - equal: {path: spec.jobTemplate.spec.template.spec.automountServiceAccountToken, value: false}
+
+  - it: meets the restricted profile like the PKI's pod
+    asserts:
+      - equal: {path: spec.jobTemplate.spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: "spec.jobTemplate.spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.jobTemplate.spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - equal: {path: "spec.jobTemplate.spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
